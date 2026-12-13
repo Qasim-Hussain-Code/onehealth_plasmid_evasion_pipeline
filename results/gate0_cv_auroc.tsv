@@ -1,0 +1,13 @@
+target	features	columns_used	n	n_positive	n_clusters	auroc
+carries an anti restriction gene	palindromes only	pal4_mean_log2_oe,pal6_mean_log2_oe,pal4_frac_avoided,pal6_frac_avoided	3998	618	2400	0.7646507152295055
+carries an anti restriction gene	anti defence only	anti_crispr_n,anti_sos_n,orphan_mtase_n,rm_complete_n	3998	618	2400	0.8301305988012486
+carries an anti restriction gene	length and gc only	log10_length,gc	3998	618	2400	0.8773927155741943
+carries an anti restriction gene	everything	pal4_mean_log2_oe,pal6_mean_log2_oe,pal4_frac_avoided,pal6_frac_avoided,orphan_mtase_n,rm_complete_n,log10_length,gc	3998	618	2400	0.9025722410524502
+carries amr genes	palindromes only	pal4_mean_log2_oe,pal6_mean_log2_oe,pal4_frac_avoided,pal6_frac_avoided	3998	1251	2400	0.6778405451830745
+carries amr genes	anti defence only	antidefence_n,anti_rm_n,anti_crispr_n,anti_sos_n,orphan_mtase_n,rm_complete_n	3998	1251	2400	0.6680432137726295
+carries amr genes	length and gc only	log10_length,gc	3998	1251	2400	0.7355734633261721
+carries amr genes	everything	pal4_mean_log2_oe,pal6_mean_log2_oe,pal4_frac_avoided,pal6_frac_avoided,antidefence_n,anti_rm_n,orphan_mtase_n,rm_complete_n,log10_length,gc	3998	1251	2400	0.7595758122297211
+is conjugative	palindromes only	pal4_mean_log2_oe,pal6_mean_log2_oe,pal4_frac_avoided,pal6_frac_avoided	3998	776	2400	0.7895133009528563
+is conjugative	anti defence only	antidefence_n,anti_rm_n,anti_crispr_n,anti_sos_n,orphan_mtase_n,rm_complete_n	3998	776	2400	0.8007786752801295
+is conjugative	length and gc only	log10_length,gc	3998	776	2400	0.848632468787396
+is conjugative	everything	pal4_mean_log2_oe,pal6_mean_log2_oe,pal4_frac_avoided,pal6_frac_avoided,antidefence_n,anti_rm_n,orphan_mtase_n,rm_complete_n,log10_length,gc	3998	776	2400	0.8944226868116749

@@ -25,3 +25,7 @@ step	started	wall_seconds	peak_rss_mb	threads	note
 03_cohort	2026-12-13 14:15:52	2.4	196.7	4	3998 plasmids
 04_sequences	2026-12-13 14:16:01	15.0	33.2	4	reused the cohort fasta
 05_palindromes	2026-12-13 14:16:24	683.7	201.3	4	3998 plasmids, 1500 shuffles
+09_gate0	2026-12-13 14:57:16	48.1	202.5	2	3998 plasmids, exploratory
+09_gate0	2026-12-13 14:59:21	46.0	203.0	2	3998 plasmids, exploratory
+09_gate0	2026-12-13 15:17:33	34.1	270.0	2	3998 plasmids, exploratory
+09_gate0	2026-12-13 15:20:10	88.2	268.1	2	3998 plasmids, exploratory

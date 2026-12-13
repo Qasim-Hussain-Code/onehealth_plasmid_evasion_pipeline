@@ -11,6 +11,7 @@
 #   06 genes with pyrodigal, then defense-finder and antidefensefinder
 #   07 the statistics of aim 1 and the benchmark of aim 2, with the four controls
 #   08 the figures
+#   09 three exploratory side questions, kept apart from the main result
 #
 # usage: ./run_all.sh [--threads N] [--smoke N] [--from STEP] [--no-tests] [--skip-sequences]
 #   --threads N         how many cpu threads the steps that can use them may use
@@ -108,5 +109,9 @@ if want 07; then
 fi
 
 if want 08; then "$PY" scripts/08_make_figures.py --threads "$THREADS"; fi
+
+# step 09 only reads what the steps above wrote, and everything it writes is
+# named gate0_, so it cannot change the main result
+if want 09; then "$PY" scripts/09_gate0_exploratory.py --threads "$THREADS"; fi
 
 echo "run_all: done. the tables are in results/, the figures in figures/ and the timings in logs/"

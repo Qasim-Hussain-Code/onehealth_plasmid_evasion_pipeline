@@ -1,0 +1,33 @@
+measure	comparison	estimate	what	n	p	p_holm
+pal4_mean_log2_oe	all three classes	33.787013500580876	kruskal wallis H	3998	4.605144249070408e-08	7.368230798512653e-07
+pal4_mean_log2_oe	conjugative against mobilizable	-0.07961850887800348	cliffs delta on residuals	2285	0.001801781854662979	0.018017818546629788
+pal4_mean_log2_oe	conjugative against non-mobilizable	-0.14860135651566853	cliffs delta on residuals	2489	2.732582631515226e-09	4.645390473575885e-08
+pal4_mean_log2_oe	mobilizable against non-mobilizable	-0.056787510005156805	cliffs delta on residuals	3222	0.005344473072008565	0.048100257648077085
+pal6_mean_log2_oe	all three classes	73.07858800021485	kruskal wallis H	3998	1.3526525111676563e-16	3.246366026802375e-15
+pal6_mean_log2_oe	conjugative against mobilizable	0.01095659718663966	cliffs delta on residuals	2285	0.6675761792925694	1.0
+pal6_mean_log2_oe	conjugative against non-mobilizable	-0.14973579841238316	cliffs delta on residuals	2489	2.0688660961985134e-09	3.723958973157324e-08
+pal6_mean_log2_oe	mobilizable against non-mobilizable	-0.1615591525762723	cliffs delta on residuals	3222	2.286483301146275e-15	5.030263262521805e-14
+pal4_frac_avoided	all three classes	22.235084183968105	kruskal wallis H	3998	1.4849533728183307e-05	0.000193043938466383
+pal4_frac_avoided	conjugative against mobilizable	0.09807478155124238	cliffs delta on residuals	2285	0.00012074748398642624	0.0013282223238506887
+pal4_frac_avoided	conjugative against non-mobilizable	0.11711532790486334	cliffs delta on residuals	2489	2.7743643100801962e-06	3.884110034112275e-05
+pal4_frac_avoided	mobilizable against non-mobilizable	0.008727939813928165	cliffs delta on residuals	3222	0.6685775693474085	1.0
+pal6_frac_avoided	all three classes	89.65799842807685	kruskal wallis H	3998	3.396354484127691e-20	9.509792555557535e-19
+pal6_frac_avoided	conjugative against mobilizable	0.043209813285236987	cliffs delta on residuals	2285	0.09029612240100755	0.6320728568070528
+pal6_frac_avoided	conjugative against non-mobilizable	0.19030789415085358	cliffs delta on residuals	2489	2.6170571586613537e-14	5.495820033188843e-13
+pal6_frac_avoided	mobilizable against non-mobilizable	0.16376425239185632	cliffs delta on residuals	3222	9.520247596172579e-16	2.189656947119693e-14
+antidefence_n	all three classes	135.52516398456618	kruskal wallis H	3998	3.72464221494135e-30	1.117392664482405e-28
+antidefence_n	conjugative against mobilizable	0.21845900541766583	cliffs delta on residuals	2285	1.0921217135577896e-17	2.839516455250253e-16
+antidefence_n	conjugative against non-mobilizable	0.28489386799549843	cliffs delta on residuals	2489	4.121604075849185e-30	1.1952651819962635e-28
+antidefence_n	mobilizable against non-mobilizable	0.08106527211512016	cliffs delta on residuals	3222	6.997586842888671e-05	0.0008397104211466406
+antidefence_per_kcds	all three classes	136.53636089483834	kruskal wallis H	3998	2.2464975128431095e-30	6.964142289813639e-29
+antidefence_per_kcds	conjugative against mobilizable	0.19166615427708655	cliffs delta on residuals	2285	5.757323724821655e-14	1.1514647449643312e-12
+antidefence_per_kcds	conjugative against non-mobilizable	0.294241729407021	cliffs delta on residuals	2489	5.230249495632605e-32	1.6736798386024335e-30
+antidefence_per_kcds	mobilizable against non-mobilizable	0.09619380428849356	cliffs delta on residuals	3222	2.37651233699779e-06	3.564768505496685e-05
+anti_rm_n	all three classes	73.41721949114742	kruskal wallis H	3998	1.141966461205504e-16	2.8549161530137596e-15
+anti_rm_n	conjugative against mobilizable	0.16315338211282127	cliffs delta on residuals	2285	1.597562173096136e-10	3.0353681288826587e-09
+anti_rm_n	conjugative against non-mobilizable	0.22363250100805843	cliffs delta on residuals	2489	3.567507197735845e-19	9.632269433886783e-18
+anti_rm_n	mobilizable against non-mobilizable	0.020021919465886162	cliffs delta on residuals	3222	0.32605572695894736	1.0
+orphan_mtase_n	all three classes	4.489570761478244	kruskal wallis H	3998	0.10595027690372841	0.6357016614223705
+orphan_mtase_n	conjugative against mobilizable	0.008785773332513402	cliffs delta on residuals	2285	0.730561807769069	1.0
+orphan_mtase_n	conjugative against non-mobilizable	0.03973254855230768	cliffs delta on residuals	2489	0.11182525513855156	0.6357016614223705
+orphan_mtase_n	mobilizable against non-mobilizable	-0.05336921843138487	cliffs delta on residuals	3222	0.008849082969169565	0.07079266375335652

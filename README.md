@@ -11,11 +11,11 @@ The pipeline:
 - measures palindrome avoidance with a markov correction, against dinucleotide shuffled controls
 - calls 365,274 genes with pyrodigal, then runs defense-finder with the antidefensefinder models
 - fits l2 logistic regression, calibrated boosted trees and tabpfn on the same rows and folds
-- draws the figures
+- draws the figures, then asks three exploratory side questions in a step of their own
 
 ## Result
 
-Palindrome avoidance is real and large. Over the 16 palindromes of 4 bp the cohort mean is -0.2103 in log2 observed over expected. The same plasmids, shuffled so that every dinucleotide count is unchanged, sit at -0.0240. The gap is -0.1863 (Wilcoxon p 1.5e-76). For the 64 palindromes of 6 bp it is -0.1843 against +0.0364, a gap of -0.2207 (p 1.6e-66).
+Palindrome avoidance is real and large. Over the 16 palindromes of 4 bp the cohort mean is -0.2103 in log2 observed over expected, against -0.0240 for the same plasmids shuffled so that every dinucleotide count is unchanged, a gap of -0.1863 (Wilcoxon p 1.5e-76). For the 64 palindromes of 6 bp it is -0.1843 against +0.0364, a gap of -0.2207 (p 1.6e-66).
 
 It does not explain host range. Length, gc and mobility class are held fixed. A backbone cluster that spans two or more genera then differs from a single genus one by -0.0016 at 4 bp, with a 95 per cent interval of -0.0116 to +0.0085 and a Holm p of 0.88. At 6 bp it is -0.0058 (-0.0205 to +0.0089, Holm p 0.88).
 
@@ -37,6 +37,61 @@ Two controls say where this can be trusted. The shuffled sequences show the avoi
 
 Every number above is in `results/`, one table per claim. On a cpu tabpfn runs one pass per fit and each training fold is cut to 2,000 rows with a fixed seed, recorded fold by fold in `logs/tabpfn_settings.json`.
 
+## Secondary exploratory findings
+
+Everything above is the primary analysis and nothing below changes it. These
+three questions were asked after it was in, they are not corrected against each
+other, and the broad host range result stays a null. They are here because they
+survived the same length, gc and cluster controls.
+
+The clearest is mobility class. With length and gc residualised out and whole
+backbone clusters kept intact, conjugative plasmids carry more anti defence
+than non-mobilizable ones and avoid palindromes more.
+
+| measure | conjugative against non-mobilizable | Kruskal-Wallis across all three | Holm p |
+| --- | --- | --- | --- |
+| anti defence per 1,000 CDS | +0.294 | 136.5 | 7.0e-29 |
+| anti defence count | +0.285 | 135.5 | 1.1e-28 |
+| anti-RM count | +0.224 | 73.4 | 2.9e-15 |
+| pal6 fraction avoided | +0.190 | 89.7 | 9.5e-19 |
+| orphan methyltransferases | +0.040 | 4.5 | 0.64 |
+
+The first column is Cliff's delta on the residuals. The last row is the control
+that makes the rest worth reading: orphan methyltransferases, which have no
+reason to track conjugation, show nothing.
+
+Plasmids carrying AMR genes carry more anti defence, and that holds after
+length, gc and mobility class are all adjusted for: +0.452 genes (+0.349 to
++0.555, Holm p 1.4e-16), +3.857 per 1,000 CDS (+2.459 to +5.254, p 9.5e-07) and
++0.185 anti-RM genes (+0.131 to +0.239, p 3.6e-10). Their palindrome avoidance
+is not different: -0.008 in mean log2 O/E at 4 bp (-0.019 to +0.004, p 0.70).
+
+Carrying an anti restriction gene goes with avoiding palindromes more, not
+less. All four measures agree, length and gc held fixed and errors clustered:
+-0.0352 in mean log2 O/E at 4 bp (-0.0509 to -0.0195, Holm p 8.5e-05) and
++0.0356 in the fraction avoided (+0.0238 to +0.0473, p 2.8e-08). Lower ratios
+and higher fractions both mean more avoidance, so the two strategies are
+layered rather than traded off: the plasmids carrying active anti restriction
+are the ones whose sequence has also been purged of sites.
+
+| target, whole clusters held out | length and gc | palindromes | anti defence | everything |
+| --- | --- | --- | --- | --- |
+| carries an anti-RM gene | 0.877 | 0.765 | 0.830 | 0.903 |
+| carries AMR genes | 0.736 | 0.678 | 0.668 | 0.760 |
+| is conjugative | 0.849 | 0.790 | 0.801 | 0.894 |
+
+Length and gc alone is the strongest single predictor of all three, which is
+the same warning the primary length audit gives. The evasion features add a
+little on top of it every time, by +0.026, +0.024 and +0.045, and never more
+than that. Repeating the tests on one row per backbone cluster, 2,400 of them,
+leaves 11 of 12 comparisons standing.
+
+![mobility class, amr carriage, the anti restriction reversal and the cross validation](figures/fig07_secondary_exploratory.png)
+
+The five tables behind this section are `results/gate0_*.tsv`, from
+`scripts/09_gate0_exploratory.py`, which reads but never rewrites what the
+primary analysis produced.
+
 ## Data
 
 | dataset | what is used | source |
@@ -51,10 +106,10 @@ The url, date, size and a sha-256 of all 17 entries are in `data/manifest.tsv`. 
 
 ```text
 onehealth_plasmid_evasion_pipeline/
-  scripts/     the steps 00 to 08, the shared helpers and the hmmsearch stand in
+  scripts/     the steps 00 to 09, the shared helpers and the hmmsearch stand in
   tests/       the unit tests
   results/     the tables behind every number
-  figures/     the six figures, as png and pdf at 300 dpi
+  figures/     the seven figures, as png and pdf at 300 dpi
   logs/        time, peak memory, disk and the tool versions
   data/        not tracked, see data/README.md
   run_all.sh   runs every step in order
@@ -80,13 +135,14 @@ bash run_all.sh --threads 4
 - the time, peak memory and disk of each step are in `logs/runtime.tsv` and `logs/disk_usage.tsv`
 - `bash run_all.sh --smoke 50` runs it all on 50 plasmids first, to check before the real run
 - `--from 05` starts at a step, `--help` lists every option, and `--no-tabpfn` leaves out the slow model
+- `python scripts/09_gate0_exploratory.py` runs the exploratory step on its own, in about a minute
 
 ## Output
 
 | folder | what is in it |
 | --- | --- |
-| `results/` | the metrics for every model, target, feature set and split, the bootstrap intervals, the permutation nulls, the four control tables, the folds, the shap values and the calibration curves |
-| `figures/` | the six figures, as png and pdf |
+| `results/` | the metrics for every model, target, feature set and split, the bootstrap intervals, the permutation nulls, the four control tables, the folds, the shap values, the calibration curves and the five `gate0_` tables |
+| `figures/` | the seven figures, as png and pdf |
 | `logs/` | time, peak memory and disk per step, the tool versions and the tabpfn settings |
 
 ## Limitations
