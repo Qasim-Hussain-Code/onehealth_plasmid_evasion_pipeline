@@ -1,17 +1,7 @@
 #!/usr/bin/env python
 # checks the hmmsearch stand in against pyhmmer itself
-#
-# hmmer has no windows build, so on this laptop the hmmsearch calls that
-# macsyfinder makes are answered by scripts/hmmsearch_shim.py, which runs the
-# same hmmer3 search through pyhmmer and writes the report in the shape
-# macsyfinder reads. if either end were wrong, defense-finder would quietly
-# find nothing at all, so both are checked here:
-#   the numbers in the report are the ones pyhmmer returned
-#   macsyfinder's own way of reading the report finds every hit again
-#
-# the profile is a real one out of data/raw/models, and the query is that
-# profile's own consensus sequence, which is certain to hit it. that means the
-# test needs the models, which step 01 installs. without them it skips.
+# get it wrong and defense-finder finds nothing, silently
+# these skip until step 01 has fetched the models
 
 import os
 import subprocess
@@ -27,13 +17,12 @@ REPO = os.path.dirname(HERE)
 SHIM = os.path.join(REPO, "scripts", "hmmsearch_shim.py")
 MODELS = os.path.join(REPO, "data", "raw", "models")
 
-# something that will not look like a defence gene
+# human HRAS, which no defence profile should hit
 UNRELATED = "MTEYKLVVVGAGGVGKSALTIQLIQNHFVDEYDPTIEDSYRKQVVIDGETCLLDILDTAGQEEYSAMRDQYMRTGEGFLCVFAINNTKSFEDIHQYREQIKRVKDSDDVPMVLVGNKCDL"
 
 
 def a_real_profile():
-    # the first profile in alphabetical order that carries gathering cutoffs,
-    # so both the --cut_ga and the -E path can be tested on it
+    # with cutoffs, so --cut_ga and -E both work
     if not os.path.isdir(MODELS):
         pytest.skip("data/raw/models is not there, run scripts/01_download_plsdb.py first")
     from pyhmmer.plan7 import HMMFile
@@ -55,7 +44,7 @@ def a_real_profile():
             continue
         if hmm.cutoffs.gathering_available():
             return path, hmm
-    # no profile carries cutoffs, so take the first readable one
+    # nothing carries cutoffs, so take the first readable
     for path in sorted(found):
         with HMMFile(path) as hf:
             hmm = hf.read()
@@ -65,8 +54,7 @@ def a_real_profile():
 
 
 def write_proteins(path, consensus):
-    # the names are in the shape prodigal gives them, replicon then a number,
-    # because macsyfinder reads the replicon back off the name
+    # named the way prodigal does
     recs = [
         ("NZ_CP012345.1_1", consensus),
         ("NZ_CP012345.1_2", consensus),
@@ -96,13 +84,12 @@ def run_shim(tmp_path, extra):
 
 
 def parse_like_macsyfinder(text):
-    # the same steps macsypy.report.HMMReport.extract takes: group the lines on
-    # the ">>" marks, drop the first group, then read the domain table
+    # group on ">>", drop the first
     lines = text.splitlines(keepends=True)
     groups = [list(g) for _k, g in groupby(lines, lambda line: line.startswith(">>"))]
     hits = {}
     it = iter(groups)
-    next(it)  # the summary before the first hit
+    next(it)  # the summary above the first hit
     for header in it:
         hit_id = header[-1].split()[1]
         try:
@@ -139,7 +126,7 @@ def pyhmmer_direct(profile, prt_path, **kw):
     for hit in top:
         if not hit.reported:
             continue
-        # pyhmmer has returned bytes here in the past and a str since 0.12
+        # bytes on older pyhmmer, a str since 0.12
         name = hit.name.decode() if isinstance(hit.name, bytes) else str(hit.name)
         out[name] = [
             {"score": float(d.score), "i_evalue": float(d.i_evalue),
@@ -156,7 +143,7 @@ def pyhmmer_direct(profile, prt_path, **kw):
 def test_report_can_be_read_back_and_finds_the_consensus(tmp_path):
     text, _profile, _prt = run_shim(tmp_path, ["-E", "0.1"])
     hits = parse_like_macsyfinder(text)
-    # the three copies of the consensus are found, the unrelated one is not
+    # all three come back, HRAS does not
     assert "NZ_CP012345.1_1" in hits
     assert "NZ_CP012345.1_2" in hits
     assert "NZ_CP999999.9_1" in hits
@@ -201,8 +188,7 @@ def test_cut_ga_uses_the_profile_cutoffs(tmp_path):
 
 
 def test_every_table_ends_with_a_blank_line(tmp_path):
-    # macsyfinder reads a table until it meets an empty line and returns
-    # nothing at all if it never does, so this is worth its own check
+    # no empty line reads back as nothing
     text, _profile, _prt = run_shim(tmp_path, ["-E", "0.1"])
     blocks = text.split(">> ")[1:]
     assert blocks

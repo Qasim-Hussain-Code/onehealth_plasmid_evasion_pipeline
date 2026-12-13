@@ -1,10 +1,5 @@
 #!/usr/bin/env python
-# step 00: write down what this machine and this environment actually are
-#
-# every number in the README comes from a run on one machine with one set of
-# package versions, so the versions go in logs/versions.tsv next to the run
-# times and the disk usage
-#
+# step 00: tool versions and this machine
 # usage: python scripts/00_env_report.py
 
 import argparse
@@ -22,7 +17,7 @@ STEP = "00_environment"
 
 def main():
     ap = argparse.ArgumentParser(description="record the tool versions and what this machine has")
-    ap.add_argument("--threads", type=int, default=1, help="kept so every step takes the same options")
+    ap.add_argument("--threads", type=int, default=1, help="ignored here, every step takes it")
     args = ap.parse_args()
     started = time.time()
     H.ensure_dirs()

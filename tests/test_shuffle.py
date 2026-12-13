@@ -1,11 +1,6 @@
 #!/usr/bin/env python
-# checks that the control shuffle really is a dinucleotide preserving shuffle
-#
-# the point of the control is that the shuffled sequence has exactly the same
-# dinucleotide counts as the real one, so the gc content and the dinucleotide
-# bias cannot explain any difference in palindrome avoidance. if the shuffle
-# changed those counts the control would be worthless, so this is checked
-# rather than assumed.
+# checks that the control shuffle really does preserve dinucleotides
+# identical dinucleotide counts rule out composition
 
 import random
 import sys
@@ -59,7 +54,7 @@ def test_shuffle_keeps_the_first_and_last_base():
 
 
 def test_shuffle_actually_moves_things():
-    # a shuffle that returned the input would pass the counting checks above
+    # the input unchanged would pass everything above
     rng = random.Random(5)
     seq = "".join(rng.choice("ACGT") for _ in range(4000))
     code = P.encode(seq)
@@ -72,8 +67,8 @@ def test_shuffle_actually_moves_things():
 
 
 def test_shuffle_removes_a_planted_palindrome_depletion():
-    # build a sequence that avoids GATC, then check the shuffle puts the site
-    # back near where the composition alone would have it
+    # a sequence that avoids GATC on purpose
+    # the shuffle should put the site back
     rng = random.Random(9)
     blocks = ["GATT", "GACT", "GAAT", "TATC", "CATC"]
     seq = "".join(rng.choice(blocks) for _ in range(3000))

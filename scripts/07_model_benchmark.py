@@ -1,35 +1,7 @@
 #!/usr/bin/env python
-# step 07: the statistics of aim 1 and the predictive benchmark of aim 2
-#
-# aim 1 asks whether plasmids with a broad host range avoid palindromes more
-# than plasmids with a narrow one, once length, gc and mobility are held
-# fixed, and whether small plasmids lean on avoidance while large conjugative
-# ones carry anti defence genes instead.
-#
-# aim 2 trains three model families on the same rows and the same folds
-#   logistic regression with an l2 penalty
-#   gradient boosted trees, calibrated
-#   tabpfn, a tabular foundation model, run on the cpu
-# each on two feature sets
-#   baseline      length, gc, mobility class, replicon count
-#   mechanistic   the baseline plus palindrome avoidance, anti defence genes
-#                 and orphan methyltransferases
-#
-# the folds are worked out once per target and written to results/cv_folds.tsv,
-# and every model family is given those same fold numbers. that is what makes
-# the comparison between families fair, and it is what the unit test checks.
-# a cluster disjoint fold keeps a whole backbone cluster on one side, so no
-# near identical plasmid is ever in the training and the test set at once. the
-# same rows are also scored under a plain random split, which is the number to
-# compare against if you want to see how much leakage would have flattered
-# each family.
-#
-# four control checks are written out whatever they say
-#   the real palindrome depletion against the dinucleotide shuffled control
-#   how far each feature tracks length and gc rather than the label
-#   cluster disjoint splits against random splits, for all three families
-#   label permutation p values, paired bootstrap intervals, brier and ece
-#
+# step 07: aim 1 statistics and the aim 2 benchmark
+# l2 logistic, boosted trees and tabpfn, two feature sets
+# the folds are worked out once and shared
 # usage: python scripts/07_model_benchmark.py [--perm 1000] [--boot 2000]
 #                                             [--folds 5] [--no-tabpfn]
 
@@ -55,6 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helpers as H
 
 STEP = "07_models"
+# the permutation fits bury the progress
 warnings.filterwarnings("ignore")
 
 TARGETS = {
@@ -77,20 +50,17 @@ MECH_FEATURES = [
 ]
 FEATURE_SETS = {"baseline": BASE_FEATURES, "mechanistic": BASE_FEATURES + MECH_FEATURES}
 
+# compact against large
 LARGE_PLASMID = 50000
 
-# tabpfn was trained on tables of up to about ten thousand rows, so our folds
-# are well inside what it can take. the cap here is not about that limit, it is
-# about the cpu: a fold of 3200 rows took about seven minutes on this laptop,
-# and forty folds of that would be most of a day. the rows that are kept are
-# drawn with a fixed seed and keep the share of positives, and the setting ends
-# up in logs/tabpfn_settings.json so the number is never in doubt.
+# this cap is about the cpu
+# 3200 rows took about seven minutes
+# copied into logs/tabpfn_settings.json
 TABPFN_MAX_TRAIN_ROWS = 2000
-# how many passes tabpfn makes over the table. one is the cheapest setting it
-# has, and on a cpu each extra pass costs real time
+# one pass is the cheapest
 TABPFN_ESTIMATORS = 1
 
-# tabpfn is only run on the two splits the out of distribution audit needs
+# tabpfn is slow, these two only
 TABPFN_SPLITS = ("cluster_disjoint", "random")
 
 
@@ -111,7 +81,7 @@ def build_table():
     df["mob_conjugative"] = (df["mobility"].fillna("") == "conjugative").astype(int)
     df["mob_mobilizable"] = (df["mobility"].fillna("") == "mobilizable").astype(int)
     df["is_large"] = (df["length"].astype(float) >= LARGE_PLASMID).astype(int)
-    # the defence counts are zero where defense-finder found nothing, not missing
+    # nothing found means zero, not missing
     for c in ("antidefence_n", "anti_rm_n", "anti_crispr_n", "anti_sos_n",
               "orphan_mtase_n", "rm_complete_n", "defence_systems_n", "cds_n"):
         if c in df.columns:
@@ -120,6 +90,8 @@ def build_table():
 
 
 def matrix(sub, feats):
+    # oriT is known for part of the cohort
+    # so fill the median
     X = sub[feats].astype(float)
     return X.fillna(X.median()).values
 
@@ -128,7 +100,7 @@ def matrix(sub, feats):
 
 
 def ols_effect(df, outcome, predictor, covars):
-    # the effect of one predictor on one outcome with the covariates held fixed
+    # one predictor, one outcome, covariates held fixed
     import statsmodels.api as sm
 
     use = df[[outcome, predictor] + covars].replace([np.inf, -np.inf], np.nan).dropna()
@@ -148,7 +120,7 @@ def ols_effect(df, outcome, predictor, covars):
 
 
 def holm(pvals):
-    # holm correction, returns the adjusted p values in the original order
+    # these come back in input order
     order = np.argsort(pvals)
     n = len(pvals)
     adj = np.empty(n)
@@ -166,6 +138,7 @@ def aim1_tests(df):
 
     ################## does a broad host range go with more avoidance ##################
 
+    # the primary question of the whole study
     sub = df[df["label_broad_host"].notna()].copy()
     sub["broad"] = sub["label_broad_host"].astype(float)
     for feat in ("pal4_mean_log2_oe", "pal6_mean_log2_oe", "pal4_frac_avoided", "pal6_frac_avoided"):
@@ -184,8 +157,7 @@ def aim1_tests(df):
 
     ################## avoidance against carried anti defence ##################
 
-    # the trade off: if a plasmid carries anti defence genes, does it need to
-    # avoid palindromes as much. tested in the two size classes separately
+    # the trade off, per size class
     for size_name, size_sel in (("compact_under_50kb", df["is_large"] == 0),
                                 ("large_50kb_and_up", df["is_large"] == 1)):
         s = df[size_sel]
@@ -204,7 +176,7 @@ def aim1_tests(df):
 
     out = pd.DataFrame(rows)
     if len(out):
-        # the correction runs inside each family of tests, not over everything
+        # correct within a family, not across
         out["p_holm"] = np.nan
         for fam, g in out.groupby("family"):
             ps = g["p"].values
@@ -220,7 +192,7 @@ def aim1_tests(df):
 
 
 def null_control(df):
-    # the dinucleotide shuffled sequences against the real ones, same plasmids
+    # control 1, shuffled against real, paired
     path = os.path.join(H.RESULTS, "palindrome_null.tsv")
     if not os.path.exists(path):
         return pd.DataFrame()
@@ -247,9 +219,8 @@ def null_control(df):
 
 
 def confounding_audit(df):
-    # for every feature: how strongly does it track length and gc, and how
-    # strongly does it track the label. a feature that follows length more
-    # closely than the label is a warning, not a result
+    # control 2, length and gc against the label
+    # a feature tracking length gets flagged
     rows = []
     for target, col in TARGETS.items():
         sub = df[df[col].notna()]
@@ -279,8 +250,7 @@ def confounding_audit(df):
 
 
 def carbapenemase_audit(df):
-    # the length matched comparison: kpc and oxa-48 carrying backbones against
-    # ndm carrying ones
+    # control 3, kpc and oxa-48 against ndm
     rows = []
     for size_name, sel in (("all", df["length"].notna()),
                            ("compact_under_50kb", df["is_large"] == 0),
@@ -313,8 +283,7 @@ def carbapenemase_audit(df):
 
 
 def make_folds(y, groups, n_splits, seed, kind):
-    # returns one fold number per row. every model family is handed these same
-    # numbers, which is the only way the comparison between them is fair
+    # worked out here and nowhere else
     fold = np.full(len(y), -1, dtype=int)
     X = np.zeros((len(y), 1))
     if kind == "random":
@@ -346,8 +315,7 @@ def build_model(name, seed):
             method="isotonic", cv=3,
         )
     if name == "tabpfn":
-        # the model weights are a few hundred MB. they go inside the project so
-        # they are not written to a system disk that may have little room left
+        # a few hundred MB of weights
         cache = os.path.join(H.WORK, "tabpfn_models")
         os.makedirs(cache, exist_ok=True)
         os.environ.setdefault("TABPFN_MODEL_CACHE_DIR", cache)
@@ -359,18 +327,18 @@ def build_model(name, seed):
 
 
 def tabpfn_available():
+    # importing it is the only honest check
+    # the wheel can outlive its torch
     try:
-        import tabpfn  # noqa: F401
+        import tabpfn
 
-        return True
+        return bool(tabpfn)
     except Exception:
         return False
 
 
 def cap_training_rows(X, y, seed, notes):
-    # tabpfn was trained on tables up to a certain size. if a training fold is
-    # bigger we take a seeded sample that keeps the share of positives, and
-    # write down that we did
+    # cut down, positives kept in share
     if len(y) <= TABPFN_MAX_TRAIN_ROWS:
         return X, y
     rng = np.random.default_rng(seed)
@@ -387,7 +355,7 @@ def cap_training_rows(X, y, seed, notes):
 
 
 def oof_predict(name, X, y, fold, seed, notes=None):
-    # out of fold predictions using fold numbers that were decided elsewhere
+    # out of fold predictions
     pred = np.full(len(y), np.nan)
     notes = notes if notes is not None else []
     for k in sorted(set(fold[fold >= 0])):
@@ -408,8 +376,7 @@ def oof_predict(name, X, y, fold, seed, notes=None):
 
 
 def ece(y, p, bins=10):
-    # expected calibration error, the average gap between confidence and
-    # the share that actually turned out positive
+    # what the model claimed against what happened
     edges = np.linspace(0, 1, bins + 1)
     total = 0.0
     for i in range(bins):
@@ -434,7 +401,8 @@ def score(y, p):
 
 
 def paired_bootstrap_delta(y, p_a, p_b, reps, seed):
-    # the gap in auroc between two sets of predictions on the same rows
+    # the auroc gap on the same rows
+    # resample the classes separately
     rng = np.random.default_rng(seed)
     ok = ~np.isnan(p_a) & ~np.isnan(p_b)
     y, p_a, p_b = y[ok], p_a[ok], p_b[ok]
@@ -457,8 +425,7 @@ def paired_bootstrap_delta(y, p_a, p_b, reps, seed):
 
 
 def permutation_p(name, X, y, groups, fold, seed, reps, observed):
-    # labels are shuffled between whole clusters, because every plasmid in a
-    # cluster carries the same label and shuffling rows would break that
+    # control 4, labels move between whole clusters
     rng = np.random.default_rng(seed)
     uniq = pd.unique(groups)
     gmap = {g: i for i, g in enumerate(uniq)}
@@ -480,7 +447,7 @@ def permutation_p(name, X, y, groups, fold, seed, reps, observed):
 
 
 def conformal_sets(y, p, alpha, seed):
-    # split conformal: half the rows set the cut, the other half are scored
+    # split conformal, half set the cut off
     rng = np.random.default_rng(seed)
     ok = ~np.isnan(p)
     y, p = y[ok], p[ok]
@@ -489,7 +456,7 @@ def conformal_sets(y, p, alpha, seed):
         return {}
     idx = rng.permutation(n)
     cal, test = idx[: n // 2], idx[n // 2 :]
-    # the score of the true label, low means the model was confident and right
+    # score of the true label, low is good
     s_cal = np.where(y[cal] == 1, 1 - p[cal], p[cal])
     q = np.quantile(s_cal, min(1.0, (1 - alpha) * (1 + 1 / len(s_cal))))
     keep1 = (1 - p[test]) <= q
@@ -520,7 +487,7 @@ def main():
     ap.add_argument("--boot", type=int, default=2000, help="bootstrap replicates for the auroc gap")
     ap.add_argument("--no-tabpfn", action="store_true", help="leave the foundation model out of the run")
     ap.add_argument("--seed", type=int, default=20241231, help="seed for every random choice here")
-    ap.add_argument("--threads", type=int, default=1, help="kept so every step takes the same options")
+    ap.add_argument("--threads", type=int, default=1, help="ignored here, every step takes it")
     args = ap.parse_args()
     started = time.time()
     H.ensure_dirs()
@@ -634,7 +601,7 @@ def main():
             H.say(STEP, "  {0} {1}: mechanistic minus baseline auroc {2:+.3f} (95% CI {3:+.3f} to {4:+.3f})".format(
                 target, name, d, lo, hi))
 
-        # the foundation model against the boosted trees, same rows same folds
+        # the foundation model against the trees
         if use_tabpfn:
             for set_name in FEATURE_SETS:
                 for split_name in TABPFN_SPLITS:
@@ -690,6 +657,7 @@ def main():
 
         ################## what the trees leaned on ##################
 
+        # a missing shap panel is survivable
         try:
             import shap
 
@@ -737,9 +705,7 @@ def main():
 
     ################## the three families side by side ##################
 
-    # one table that answers the out of distribution question directly: does a
-    # tabular foundation model hold up better than the classical models when
-    # the test plasmids come from clusters it has never seen
+    # the out of distribution question on its own
     rows = []
     for (target, set_name, name, split_name), p in preds.items():
         if split_name not in ("cluster_disjoint", "random"):
@@ -758,7 +724,7 @@ def main():
         rows.append(row)
     comp = pd.DataFrame(rows)
     if len(comp):
-        # the inflation a random split buys each family, on the same rows
+        # what a random split buys each family
         wide = comp.pivot_table(index=["target", "feature_set", "model"],
                                 columns="split", values="auroc")
         if "random" in wide.columns and "cluster_disjoint" in wide.columns:

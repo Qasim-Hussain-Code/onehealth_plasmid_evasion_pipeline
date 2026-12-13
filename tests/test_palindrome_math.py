@@ -1,10 +1,6 @@
 #!/usr/bin/env python
-# checks the palindrome counting and the observed over expected maths
-#
-# two kinds of check
-#   cases worked out by hand, where the answer is exactly 1
-#   the numpy counting against a plain dictionary count written from scratch,
-#   on random sequences, which catches any slip in the rolling index
+# checks the palindrome counting and the O/E maths
+# cases by hand, then numpy against a dictionary count
 
 import os
 import random
@@ -29,7 +25,7 @@ def test_word_index_round_trip():
 
 
 def test_palindrome_counts():
-    # a palindrome of 4 bp is fixed by its first half, so there are 4^2 of them
+    # the first half fixes the second
     assert len(P.PAL4) == 16
     assert len(P.PAL6) == 64
     for i in P.PAL4:
@@ -38,11 +34,13 @@ def test_palindrome_counts():
         assert P.revcomp_index(i, 6) == i
     assert P.index_of("GATC") in P.PAL4
     assert P.index_of("GAATTC") in P.PAL6
-    # not a palindrome, the other strand reads GGGG the other way round
+    # AAAA reads TTTT, so not one
     assert P.index_of("AAAA") not in P.PAL4
 
 
 ################## counting by hand, in a plain dictionary ##################
+
+# slow and obviously right
 
 
 def naive_counts(seq, k, circular):
@@ -77,8 +75,7 @@ def test_kmer_counts_match_a_hand_count():
 
 def test_counts_ignore_other_letters():
     code = P.encode("ACGTNNACGT")
-    # of the seven windows of 4 bp, five hold an N and are dropped
-    # the two that are left are both ACGT, which is counted on both strands
+    # five of seven windows hold an N
     counts = P.kmer_counts(code, 4, False)
     assert counts[P.index_of("ACGT")] == 4
     assert counts.sum() == 4
@@ -88,7 +85,7 @@ def test_counts_ignore_other_letters():
 
 
 def test_oe_is_exactly_one_for_a_single_site():
-    # GATC on its own, read on both strands
+    # GATC on its own, both strands
     #   N(GATC) = 2, N(GAT) = N(ATC) = 2, N(AT) = 2
     #   E = 2 * 2 / 2 = 2, so O/E = 1
     oe, counts = P.oe_ratios(P.encode("GATC"), 4, False)
@@ -106,7 +103,7 @@ def test_oe_is_exactly_one_for_a_tandem_repeat():
 
 
 def test_oe_is_zero_when_the_site_is_missing_but_its_halves_are_not():
-    # GATTATC holds GAT and ATC but never GATC
+    # GATTATC holds GAT and ATC, never GATC
     seq = "GATTATC"
     oe, counts = P.oe_ratios(P.encode(seq), 4, False)
     i = P.index_of("GATC")
@@ -115,7 +112,7 @@ def test_oe_is_zero_when_the_site_is_missing_but_its_halves_are_not():
 
 
 def test_oe_matches_the_formula_on_random_sequences():
-    # the same ratio, worked out from the hand counts rather than the arrays
+    # the same ratio from the hand counts
     rng = random.Random(11)
     for circular in (False, True):
         seq = "".join(rng.choice("ACGT") for _ in range(3000))
@@ -139,8 +136,8 @@ def test_oe_matches_the_formula_on_random_sequences():
 
 
 def test_markov_correction_removes_a_composition_effect():
-    # a sequence built heavily of G and C still has O/E near 1 for a GC rich
-    # palindrome, because the correction already accounts for the composition
+    # the whole reason for the markov correction
+    # a GC rich sequence holds more GC rich palindromes
     rng = random.Random(3)
     seq = "".join(rng.choice("GGCCAT") for _ in range(20000))
     oe, _ = P.oe_ratios(P.encode(seq), 4, False)

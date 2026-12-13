@@ -1,10 +1,6 @@
 #!/usr/bin/env python
-# checks that no cluster is ever split across a training and a test fold
-#
-# this is the check the whole benchmark rests on. if two near identical
-# plasmids land on opposite sides of a split, the model can memorise one and
-# be scored on the other, and the auroc goes up for no good reason. the test
-# runs on made up groups, and on the real cohort as well once it exists.
+# checks no cluster is split across a fold
+# otherwise the auroc climbs for nothing
 
 import os
 import sys
@@ -29,13 +25,12 @@ def test_grouped_folds_never_share_a_group():
     for tr, te in GroupKFold(n_splits=5).split(X, y, groups):
         assert set(groups[tr]).isdisjoint(set(groups[te]))
         seen_test |= set(groups[te])
-    # every group is tested exactly once over the five folds
+    # and every group is tested exactly once
     assert seen_test == set(groups)
 
 
 def test_a_random_split_does_share_groups():
-    # the leakage audit only means something if the random split really does
-    # put the same cluster on both sides, so check that it does
+    # the audit needs this split to leak
     rng = np.random.default_rng(1)
     groups = np.repeat(np.arange(40), 4)
     X = rng.normal(size=(len(groups), 3))
@@ -64,13 +59,12 @@ def test_real_cohort_folds_are_disjoint_on_cluster_and_on_near_identical_group()
         n_splits = min(5, len(np.unique(groups)))
         for tr, te in GroupKFold(n_splits=n_splits).split(X, y, groups):
             assert set(groups[tr]).isdisjoint(set(groups[te]))
-            # the stronger claim: no near identical plasmid on both sides
+            # nor a near identical plasmid
             assert set(mash[tr]).isdisjoint(set(mash[te]))
 
 
 def test_permutation_keeps_one_label_per_cluster():
-    # labels are permuted between clusters, never between rows inside a
-    # cluster, otherwise the null would be easier than the real problem
+    # labels move between clusters, never within one
     rng = np.random.default_rng(3)
     groups = np.repeat(np.array(["c%d" % i for i in range(30)]), 3)
     lab = np.repeat(rng.integers(0, 2, 30), 3)
@@ -80,14 +74,14 @@ def test_permutation_keeps_one_label_per_cluster():
     per_cluster = np.array([lab[gi == i][0] for i in range(len(uniq))])
     perm = rng.permutation(per_cluster)
     y_perm = perm[gi]
-    # the same number of positives, and still one value per cluster
+    # same positives, still one value per cluster
     assert y_perm.sum() == lab.sum()
     for i in range(len(uniq)):
         assert len(set(y_perm[gi == i])) == 1
 
 
 def test_holm_adjustment():
-    # smallest p gets multiplied by n, and the sequence never goes down
+    # smallest p times n, never decreasing
     p = np.array([0.001, 0.02, 0.5])
     adj = M.holm(p)
     assert adj[0] == 0.003
@@ -98,12 +92,11 @@ def test_holm_adjustment():
 
 
 def test_ece_is_zero_for_a_perfectly_calibrated_split():
-    # half the rows predicted at 0.0 and truly negative, half at 1.0 and
-    # truly positive, so there is no gap to report
+    # right and certain, no gap to report
     y = np.array([0] * 50 + [1] * 50)
     p = np.array([0.0] * 50 + [1.0] * 50)
     assert M.ece(y, p) == 0.0
-    # everything predicted at 0.5 while half are positive is still calibrated
+    # 0.5 with half positive is calibrated too
     assert M.ece(np.array([0, 1] * 50), np.full(100, 0.5)) == 0.0
     # confident and wrong is the worst case
     assert M.ece(np.array([0] * 50 + [1] * 50), np.array([1.0] * 50 + [0.0] * 50)) == 1.0

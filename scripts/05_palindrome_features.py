@@ -1,26 +1,7 @@
 #!/usr/bin/env python
-# step 05: how strongly does each plasmid avoid short palindromes
-#
-# restriction enzymes mostly cut palindromes, so a plasmid that moves between
-# hosts with different restriction systems gains from carrying fewer of those
-# sites than its own base composition would give it. that is what we measure
-# here, for all 16 palindromes of 4 bp and all 64 of 6 bp.
-#
-# the observed over expected ratio uses the highest order markov correction
-# that the word length allows
-#   for a 4 bp word  E = N(w1w2w3) * N(w2w3w4) / N(w2w3)
-#   for a 6 bp word  E = N(w1..w5) * N(w2..w6) / N(w2..w5)
-# that holds the gc content, the dinucleotide and the trinucleotide makeup of
-# the plasmid fixed, so what is left is avoidance of the site itself.
-#
-# all words are counted on both strands, and circular records are counted
-# round the join, which is where a few sites would otherwise be lost.
-#
-# the control: the same ratios are worked out on sequences that were shuffled
-# so that every dinucleotide count stays exactly as it was. if the real
-# plasmids are not more depleted than those, the depletion is an artefact of
-# composition and not avoidance.
-#
+# step 05: palindrome avoidance, 4 bp and 6 bp
+# observed over expected, markov corrected
+# the control keeps every dinucleotide count
 # usage: python scripts/05_palindrome_features.py [--null-subset 500] [--null-reps 3]
 
 import argparse
@@ -68,7 +49,7 @@ def revcomp_index(index, k):
 
 
 def palindromes(k):
-    # a palindrome here is a word that reads the same on the other strand
+    # reads the same on the other strand
     return [i for i in range(4 ** k) if revcomp_index(i, k) == i]
 
 
@@ -89,7 +70,7 @@ def encode(seq):
 
 
 def kmer_counts(code, k, circular):
-    # counts every k-mer of the sequence on both strands
+    # a rolling base-4 index
     if circular and len(code) >= k:
         code = np.concatenate([code, code[: k - 1]])
     n = len(code) - k + 1
@@ -103,13 +84,12 @@ def kmer_counts(code, k, circular):
         idx = idx * 4 + safe[j : j + n]
         ok &= valid[j : j + n]
     counts = np.bincount(idx[ok], minlength=4 ** k).astype(np.int64)
-    # add the other strand, so a word and its reverse complement share a count
+    # a word and its complement are one site
     rc = np.array([revcomp_index(i, k) for i in range(4 ** k)])
     return counts + counts[rc]
 
 
 def oe_ratios(code, k, circular):
-    # the markov corrected observed over expected ratio of every k-mer
     nk = kmer_counts(code, k, circular)
     n1 = kmer_counts(code, k - 1, circular)
     n2 = kmer_counts(code, k - 2, circular)
@@ -131,9 +111,8 @@ def oe_ratios(code, k, circular):
 
 
 def dinucleotide_shuffle(code, rng):
-    # Altschul and Erikson 1985. the sequence is an euler path through a graph
-    # with one node per base, so any other euler path with the same first and
-    # last base has exactly the same dinucleotide counts. we pick one at random.
+    # Altschul and Erikson 1985
+    # walk a random euler path
     c = [int(x) for x in code if x < 4]
     n = len(c)
     if n < 4:
@@ -143,9 +122,8 @@ def dinucleotide_shuffle(code, rng):
     for i in range(n - 1):
         edges[c[i]].append(c[i + 1])
 
-    # one edge per node is held back to be used last. those held back edges
-    # have to lead to the last node without going in a circle, otherwise the
-    # walk gets stuck before it has used every edge
+    # one edge per node held back
+    # draw again until they reach the end
     for _ in range(200):
         last_edge = {}
         ok = True
@@ -197,7 +175,7 @@ def dinucleotide_shuffle(code, rng):
 
 ################## summaries we keep per plasmid ##################
 
-# Gelfand and Koonin used 0.78 as the point below which a site looks avoided
+# Gelfand and Koonin took 0.78
 AVOID_CUT = 0.78
 
 
@@ -221,15 +199,14 @@ def main():
                     help="how many plasmids to also shuffle, 0 means all of them")
     ap.add_argument("--null-reps", type=int, default=3, help="shuffles per plasmid in the control")
     ap.add_argument("--seed", type=int, default=20241231, help="seed for the shuffles")
-    ap.add_argument("--threads", type=int, default=1, help="kept so every step takes the same options")
+    ap.add_argument("--threads", type=int, default=1, help="ignored here, every step takes it")
     args = ap.parse_args()
     started = time.time()
     H.ensure_dirs()
 
     cohort = pd.read_csv(os.path.join(H.RESULTS, "cohort.tsv"), sep="\t", dtype=str, low_memory=False)
     topo = dict(zip(cohort["NUCCORE_ACC"], cohort["NUCCORE_Topology"].fillna("")))
-    # the fasta can hold more than the cohort, because step 04 keeps what it
-    # already pulled out of the archive, so we only read what step 03 chose
+    # the table decides, not the fasta
     want = set(cohort["NUCCORE_ACC"])
     fasta = os.path.join(H.WORK, "cohort.fna")
     if not os.path.exists(fasta):

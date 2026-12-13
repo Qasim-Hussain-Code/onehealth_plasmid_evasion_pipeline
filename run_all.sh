@@ -1,22 +1,21 @@
 #!/usr/bin/env bash
-# run the whole thing, from the public archives to the figures
+# run the whole thing, archives through to figures
 #
 # the steps in order
-#   00 what this machine and this environment are
+#   00 the tool versions and what this machine has
 #   01 download PLSDB, the NCBI taxonomy snapshot and the defense-finder models
-#   02 host range and one health sectors from the metadata, for all 72556 records
+#   02 host range and sectors, all 72556 records
 #   03 pick the cluster representative cohort we read sequences for
-#   04 pull those sequences out of the 2.0 GB archive without unpacking it
+#   04 pull those sequences out of the archive
 #   05 palindrome avoidance, and the dinucleotide shuffled control
 #   06 genes with pyrodigal, then defense-finder and antidefensefinder
-#   07 the statistics of aim 1 and the benchmark of aim 2, with the four controls
+#   07 the aim 1 statistics and the aim 2 benchmark
 #   08 the figures
-#   09 three exploratory side questions, kept apart from the main result
+#   09 three exploratory side questions
 #
 # usage: ./run_all.sh [--threads N] [--smoke N] [--from STEP] [--no-tests] [--skip-sequences]
-#   --threads N         how many cpu threads the steps that can use them may use
-#   --smoke N           run on N plasmids only, which is how to check the whole
-#                       pipeline in a few minutes before the real run
+#   --threads N         threads for the steps that can use more than one
+#   --smoke N           run on N plasmids only, a few minutes
 #   --from STEP         start at this step number, for example --from 05
 #   --no-tests          do not run the unit tests first
 #   --skip-sequences    leave the sequence archive alone, metadata steps only
@@ -41,14 +40,16 @@ while [ $# -gt 0 ]; do
     --from) FROM="$2"; shift 2 ;;
     --no-tests) RUN_TESTS=0; shift ;;
     --skip-sequences) SKIP_SEQ=1; shift ;;
-    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+  # print the header to the first blank line
+    -h|--help) sed -n '2,/^$/p' "$0"; exit 0 ;;
     *) echo "run_all: I do not know the option $1"; exit 2 ;;
   esac
 done
 
 PY="${PYTHON:-python}"
 
-# a step runs when its number is at or after the one given to --from
+# a step runs at or after --from
+# the sed strips the zero, bash reads 08 as octal
 want() { [ "$(printf '%s' "$1" | sed 's/^0*//')" -ge "$(printf '%s' "$FROM" | sed 's/^0*//')" ]; }
 
 echo "run_all: using $THREADS threads, starting from step $FROM"
@@ -60,9 +61,8 @@ fi
 
 if [ "$RUN_TESTS" -eq 1 ]; then
   echo "run_all: running the unit tests"
-  # on a fresh clone the tests of the hmmsearch stand in skip themselves,
-  # because they search a real profile and step 01 has not fetched the models
-  # yet. run pytest again after step 01 and they will run properly.
+  # on a fresh clone these skip, no models yet
+  # run pytest again after step 01
   "$PY" -m pytest tests -q
 fi
 
@@ -110,8 +110,7 @@ fi
 
 if want 08; then "$PY" scripts/08_make_figures.py --threads "$THREADS"; fi
 
-# step 09 only reads what the steps above wrote, and everything it writes is
-# named gate0_, so it cannot change the main result
+# step 09 only writes gate0_ tables
 if want 09; then "$PY" scripts/09_gate0_exploratory.py --threads "$THREADS"; fi
 
 echo "run_all: done. the tables are in results/, the figures in figures/ and the timings in logs/"

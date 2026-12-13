@@ -1,19 +1,8 @@
 #!/usr/bin/env python
-# stands in for the hmmsearch program using pyhmmer
-#
-# hmmer is not built for windows, and that is the only piece of defense-finder
-# that is not pure python. pyhmmer carries the same hmmer3 search code as a
-# python module with a windows wheel, and defense-finder 3 already depends on
-# it, so we use pyhmmer to answer the hmmsearch calls that macsyfinder makes.
-#
-# macsyfinder runs one search per profile like this
-#   hmmsearch --cpu 4 -o out.res --cut_ga profile.hmm proteins.prt
-# and then reads out.res, looking only at the ">>" lines and the domain table
-# under each of them. we write exactly those two things.
-#
+# stands in for the hmmsearch program, using pyhmmer
+# pyhmmer is the same hmmer3 code
 # usage: hmmsearch_shim.py --cpu N -o OUT [--cut_ga | -E X] PROFILE SEQDB
 
-import os
 import sys
 
 import pyhmmer
@@ -40,7 +29,7 @@ def parse_args(argv):
             opts["evalue"] = float(argv[i + 1])
             i += 2
         elif a.startswith("-"):
-            # anything else hmmsearch accepts but macsyfinder does not send
+            # macsyfinder sends none of the rest
             i += 1
         else:
             opts["positional"].append(a)
@@ -76,9 +65,9 @@ def write_report(out_path, profile_path, seqdb_path, query_name, query_len, hits
             fh.write(">> {0}  \n".format(name))
             fh.write(TABLE_HEAD)
             for n, d in enumerate(domains, start=1):
-                # the reader takes score from column 3, the independent e-value
-                # from column 6, the profile range from columns 7 and 8 and the
-                # alignment range from columns 10 and 11
+                # score from field 3, i-evalue from 6
+                # the ranges from 7, 8, 10 and 11
+                # the rest keeps the columns in place
                 fh.write(
                     "  {0:2d} !  {1:6.1f} {2:5.1f} {3:9.2g} {4:9.2g} "
                     "{5:7d} {6:7d} .. {7:7d} {8:7d} .. {9:7d} {10:7d} ..    -\n".format(
@@ -95,7 +84,7 @@ def write_report(out_path, profile_path, seqdb_path, query_name, query_len, hits
                         d["env_to"],
                     )
                 )
-            # the reader stops at the first empty line, so every table needs one
+            # the reader stops at the first empty line
             fh.write("\n")
         fh.write("# done\n")
 
@@ -136,9 +125,8 @@ def main(argv):
     with pyhmmer.easel.SequenceFile(seqdb_path, digital=True, alphabet=hmm.alphabet) as sf:
         seqs = sf.read_block()
 
-    # --cut_ga means use the gathering thresholds stored in the profile
-    # a few profiles do not carry them, and then we fall back on an e-value,
-    # which is the same thing macsyfinder does when it checks the profile first
+    # --cut_ga uses the thresholds in the profile
+    # a few carry none, then an e-value
     search = {"cpus": opts["cpu"]}
     if opts["cut_ga"] and hmm.cutoffs.gathering_available():
         search["bit_cutoffs"] = "gathering"

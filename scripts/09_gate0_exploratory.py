@@ -1,27 +1,7 @@
 #!/usr/bin/env python
-# step 09: a first look at three side questions, kept apart from the main result
-#
-# this step reads the tables the pipeline already wrote and writes new ones
-# whose names all start with gate0_. it changes nothing the main benchmark
-# rests on, and none of what it finds feeds back into it.
-#
-# the three questions, all about the sequence itself rather than its host:
-#   1 do longer plasmids avoid palindromes less, and do plasmids that carry
-#     anti restriction genes avoid them less than plasmids of the same length
-#     that do not. that would be a passive against active trade off.
-#   2 do the three mobility classes differ in what they carry and in how much
-#     they avoid, once length and gc are taken out
-#   3 do plasmids with amr genes differ from those without, once length,
-#     gc and mobility are taken out
-#
-# every test here holds length and gc fixed, and treats the backbone cluster
-# as the unit that must not be split: the standard errors are clustered on it,
-# the cross validation folds keep it whole, and each test is repeated on one
-# row per cluster as a check.
-#
-# this is exploratory. the numbers are not corrected across the three
-# questions, only within each one, and nothing here is a confirmatory result.
-#
+# step 09: three side questions, kept apart from aim 1
+# every table it writes begins with gate0_
+# exploratory, corrected inside each question only
 # usage: python scripts/09_gate0_exploratory.py [--folds 5] [--bins 10]
 
 import argparse
@@ -47,13 +27,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import helpers as H
 
 STEP = "09_gate0"
+# the mixed model warnings bury everything else
 warnings.filterwarnings("ignore")
 
 PAL = ["pal4_mean_log2_oe", "pal6_mean_log2_oe", "pal4_frac_avoided", "pal6_frac_avoided"]
 MOBILITY = ["conjugative", "mobilizable", "non-mobilizable"]
 
 
-################## the table, read not written ##################
+################## the table, read and never written ##################
 
 
 def read_table():
@@ -72,8 +53,7 @@ def read_table():
     df["antidefence_pos"] = (df["antidefence_n"] > 0).astype(int)
     df["mob_conjugative"] = (df["mobility"].fillna("") == "conjugative").astype(int)
     df["mob_mobilizable"] = (df["mobility"].fillna("") == "mobilizable").astype(int)
-    # anti defence genes per thousand genes, so a long plasmid with many genes
-    # is not counted as carrying more simply because it has more of everything
+    # per thousand genes, not raw counts
     df["antidefence_per_kcds"] = 1000.0 * df["antidefence_n"] / df["cds_n"].replace(0, np.nan)
     return df
 
@@ -94,19 +74,19 @@ def holm(pvals):
 
 
 def cliffs_delta(a, b):
-    # how often a value from one group beats a value from the other, on a
-    # scale from -1 to 1. it does not care about the shape of the two groups
+    # how often one group beats the other
+    # these counts are zero inflated
     a = np.asarray(a, dtype=float)
     b = np.asarray(b, dtype=float)
     if len(a) == 0 or len(b) == 0:
         return np.nan
-    # done through the rank sum so it stays quick on thousands of rows
+    # from the rank sum, not every pair
     u, _ = stats.mannwhitneyu(a, b, alternative="two-sided")
     return 2.0 * u / (len(a) * len(b)) - 1.0
 
 
 def residualise(df, column, covars):
-    # what is left of a column once the covariates have had their say
+    # what the covariates leave behind
     import statsmodels.api as sm
 
     use = df[[column] + covars].replace([np.inf, -np.inf], np.nan).dropna()
@@ -117,8 +97,7 @@ def residualise(df, column, covars):
 
 
 def partial_spearman(df, x, y, covars):
-    # the rank correlation of x and y once both have been stripped of the
-    # covariates
+    # rank correlation, covariates out of both
     rx = residualise(df, x, covars)
     ry = residualise(df, y, covars)
     both = rx.index.intersection(ry.index)
@@ -126,7 +105,7 @@ def partial_spearman(df, x, y, covars):
         return None
     r, p = stats.spearmanr(rx.loc[both], ry.loc[both])
     n = len(both)
-    # fisher interval on the transformed correlation
+    # fisher z, covariates counted against n
     z = np.arctanh(np.clip(r, -0.999999, 0.999999))
     se = 1.0 / np.sqrt(max(1, n - len(covars) - 3))
     return {"n": n, "rho": float(r), "ci_low": float(np.tanh(z - 1.96 * se)),
@@ -134,8 +113,8 @@ def partial_spearman(df, x, y, covars):
 
 
 def ols_clustered(df, outcome, predictor, covars, cluster_col):
-    # an ordinary fit, but the standard errors allow for plasmids of the same
-    # backbone cluster being alike
+    # errors clustered on the backbone
+    # plain ones are too narrow
     import statsmodels.api as sm
 
     cols = [outcome, predictor] + covars + [cluster_col]
@@ -152,8 +131,7 @@ def ols_clustered(df, outcome, predictor, covars, cluster_col):
 
 
 def mixed_effects(df, outcome, predictor, covars, cluster_col):
-    # the same question with the cluster as a random intercept
-    import statsmodels.api as sm
+    # again, the cluster as a random intercept
     import statsmodels.formula.api as smf
 
     cols = [outcome, predictor] + covars + [cluster_col]
@@ -174,8 +152,7 @@ def mixed_effects(df, outcome, predictor, covars, cluster_col):
 
 
 def cluster_cv_auroc(df, features, target, cluster_col, folds, seed):
-    # how well the features tell the two groups apart when whole clusters are
-    # held out. a value near 0.5 means they do not
+    # whole clusters held out
     use = df[features + [target, cluster_col]].replace([np.inf, -np.inf], np.nan).dropna()
     if len(use) < 100 or use[target].nunique() < 2:
         return None
@@ -201,10 +178,10 @@ def cluster_cv_auroc(df, features, target, cluster_col, folds, seed):
 ################## question 1, passive against active ##################
 
 
-def question1(df, bins):
+def question1(df):
     rows = []
 
-    # does avoidance change with length, once gc is taken out
+    # first half, avoidance against length
     for feat in PAL:
         res = partial_spearman(df, "log10_length", feat, ["gc"])
         if res:
@@ -221,7 +198,7 @@ def question1(df, bins):
                              ci_high=oc["ci_high"], p=oc["p"], n=oc["n"],
                              what="ols beta per log10 bp"))
 
-    # anti restriction carriers against the rest, length and gc held out
+    # second half, the anti restriction carriers
     for feat in PAL:
         oc = ols_clustered(df, feat, "anti_rm_pos", ["log10_length", "gc"], "mob_primary")
         if oc:
@@ -245,8 +222,8 @@ def question1(df, bins):
 
 
 def question1_bins(df, bins):
-    # the same comparison inside bins of equal length, so the two groups being
-    # compared are always plasmids of about the same size
+    # the same comparison inside length bins
+    # the regression above assumes a line
     use = df.dropna(subset=["log10_length"]).copy()
     use["length_bin"] = pd.qcut(use["log10_length"], bins, duplicates="drop")
     rows = []
@@ -344,8 +321,7 @@ def question3(df):
 
 
 def cluster_level(df):
-    # the same three questions asked of cluster averages, so a cluster with
-    # many plasmids in the cohort cannot carry a result on its own
+    # again on one row per cluster
     num = ["log10_length", "gc"] + PAL + ["antidefence_n", "anti_rm_n",
                                           "orphan_mtase_n", "antidefence_per_kcds"]
     num = [c for c in num if c in df.columns]
@@ -382,12 +358,9 @@ def cluster_level(df):
     return out, len(agg)
 
 
-
-
 ################## the one figure this step draws ##################
 
-# the same three colours the other figures use, checked for colour blind
-# separation before they were picked
+# the same three colours step 08 uses
 BLUE = "#257de0"
 ORANGE = "#f47230"
 AQUA = "#00b894"
@@ -395,7 +368,7 @@ INK = "#191919"
 INK2 = "#666666"
 
 
-def draw_figure(q1, q2, q3, cv, cl):
+def draw_figure(q1, q2, q3, cv):
     plt.rcParams.update({
         "figure.dpi": 150, "savefig.dpi": 300, "font.size": 9,
         "axes.titlesize": 10, "axes.labelsize": 9, "axes.edgecolor": INK2,
@@ -506,7 +479,7 @@ def draw_figure(q1, q2, q3, cv, cl):
     ax.set_ylim(0.4, 1.16)
     ax.set_ylabel("auroc, whole clusters held out")
     ax.set_title("d  length and gc is the strongest single baseline")
-    # the bars reach 0.903, so the room above them is the empty corner
+    # the tallest bar reaches 0.903
     ax.legend(loc="upper left", ncol=2, fontsize=7.5)
     ax.grid(axis="y")
     ax.set_axisbelow(True)
@@ -527,7 +500,7 @@ def main():
     ap.add_argument("--folds", type=int, default=5, help="cross validation folds")
     ap.add_argument("--bins", type=int, default=10, help="how many length bins to match in")
     ap.add_argument("--seed", type=int, default=20241231, help="seed for the folds")
-    ap.add_argument("--threads", type=int, default=1, help="kept so every step takes the same options")
+    ap.add_argument("--threads", type=int, default=1, help="ignored here, every step takes it")
     args = ap.parse_args()
     started = time.time()
     H.ensure_dirs()
@@ -541,7 +514,7 @@ def main():
     ################## question 1 ##################
 
     H.say(STEP, "question 1: length, and anti restriction carriage, against avoidance")
-    q1 = question1(df, args.bins)
+    q1 = question1(df)
     q1.to_csv(os.path.join(H.RESULTS, "gate0_q1_passive_active.tsv"), sep="\t", index=False)
     for _, r in q1[q1["what"] == "partial spearman"].iterrows():
         H.say(STEP, "  {0}: rho {1:+.3f} ({2:+.3f} to {3:+.3f}), holm p {4:.3g}, n {5}".format(
@@ -592,8 +565,9 @@ def main():
     targets = {"anti_rm_pos": "carries an anti restriction gene",
                "amr_positive": "carries amr genes",
                "mob_conjugative": "is conjugative"}
-    # a feature that the target is built from would give a perfect score and
-    # say nothing, so each target drops the columns it is made of
+    # its own column scores a perfect 1.000
+    # so drop what the target is made of
+    # tests/test_gate0.py checks for that
     made_from = {
         "anti_rm_pos": {"anti_rm_n", "antidefence_n", "antidefence_per_kcds"},
         "amr_positive": set(),
@@ -621,7 +595,7 @@ def main():
     H.say(STEP, "the same questions on {0} cluster averages: {1} of {2} hold up after correction".format(
         n_cl, int((cl["p_holm"] < 0.05).sum()) if len(cl) else 0, len(cl)))
 
-    png = draw_figure(q1, q2, q3, cv, cl)
+    png = draw_figure(q1, q2, q3, cv)
     H.say(STEP, "wrote {0} and its pdf".format(os.path.basename(png)))
     H.say(STEP, "wrote the five gate0 tables, nothing else was touched")
     H.log_step(STEP, started, args.threads, "{0} plasmids, exploratory".format(len(df)))

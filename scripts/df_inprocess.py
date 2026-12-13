@@ -1,19 +1,7 @@
 #!/usr/bin/env python
-# runs defense-finder with the hmm searches done inside this process
-#
-# why this exists. macsyfinder normally starts hmmsearch once per profile, as
-# a separate program, and each of those runs reads the whole protein file from
-# scratch. with 3998 plasmids the protein file is 140 MB and there are about
-# two thousand profiles, so the same 140 MB would be parsed two thousand times
-# over, which on our laptop came to roughly 12 profiles a minute.
-#
-# so we hand macsyfinder a different way of running one profile: pyhmmer, in
-# this process, against a protein file that is read once and kept. everything
-# else stays exactly as defense-finder and macsyfinder wrote it, the models,
-# the gathering cutoffs, the coverage and e-value rules, the way systems are
-# put together and scored, and the report file is written in the same format
-# and read back by macsyfinder's own parser.
-#
+# defense-finder, searches in this process
+# one hmmsearch per profile rereads 140 MB
+# pyhmmer reads it once and keeps it
 # usage: python scripts/df_inprocess.py <the arguments defense-finder run takes>
 
 import os
@@ -52,9 +40,8 @@ def load_db(path, alphabet):
 
 
 def execute(self, cpu=1):
-    # this replaces macsypy.profile.Profile.execute. the contract it has to
-    # keep: write the report file, remember where it is, build the report
-    # object that matches the database type and hand it back
+    # replaces macsypy.profile.Profile.execute
+    # write the report, hand back the object
     with self._lock:
         if self._report is not None:
             return self._report
@@ -68,8 +55,7 @@ def execute(self, cpu=1):
             hmm = hf.read()
         seqs = load_db(self.cfg.sequence_db(), hmm.alphabet)
 
-        # the same choice macsyfinder makes: gathering cutoffs when the run
-        # asks for them and the profile carries them, an e-value otherwise
+        # gathering cutoffs where the profile has them
         search = {"cpus": cpu}
         if self.cfg.cut_ga() and self.ga_threshold and hmm.cutoffs.gathering_available():
             search["bit_cutoffs"] = "gathering"
@@ -78,11 +64,7 @@ def execute(self, cpu=1):
 
         top = next(iter(pyhmmer.hmmsearch([hmm], seqs, **search)))
 
-        # only write the hits macsyfinder would keep. it drops anything above
-        # its independent e-value and anything that covers too little of the
-        # profile, so writing those out and reading them back again is work
-        # for nothing, and with 365274 proteins in the file there can be a lot
-        # of them. the hits that survive are the same either way.
+        # only the hits it would keep
         i_eval_sel = float(self.cfg.i_evalue_sel())
         cov_min = float(self.cfg.coverage_profile())
         profile_len = float(hmm.M)
@@ -134,14 +116,9 @@ _idx_lock = threading.Lock()
 
 
 def fill_my_db(self, db):
-    # this replaces macsypy.report.HMMReport._fill_my_db, which walks the
-    # whole sequence index once per profile to find the length and the rank of
-    # each hit. with 365274 proteins and about two thousand profiles that is
-    # seven hundred million steps through a python loop, and because it holds
-    # the interpreter lock it stops the searches in the other threads from
-    # running. the index is the same for every profile in a run, so we read it
-    # once into a dictionary and look the hits up in it. the values that end
-    # up in db are the same either way.
+    # replaces macsypy.report.HMMReport._fill_my_db
+    # it walks the index once per profile, holding the lock
+    # so read it once into a dictionary
     from macsypy.database import Indexes
 
     key = self.cfg.sequence_db()

@@ -1,22 +1,6 @@
 #!/usr/bin/env python
-# step 08: the figures, written as png and pdf at 300 dpi
-#
-# six figures
-#   1 palindrome avoidance by host range, and the same measure on the
-#     dinucleotide shuffled control sequences
-#   2 the trade off, avoidance against carried anti defence, split into small
-#     and large plasmids
-#   3 anti defence genes and orphan methyltransferases by mobility class and by
-#     whether the plasmid carries amr genes
-#   4 the benchmark, auroc under cluster disjoint splits, the gap over the
-#     baseline with its bootstrap interval, and what a random split would have
-#     given instead
-#   5 what the model leaned on, and whether its probabilities can be believed
-#   6 the 16 palindromes of 4 bp one by one, broad against narrow host range
-#
-# every panel is drawn from a table in results/, so nothing here is worked out
-# twice and nothing is drawn that the statistics did not produce.
-#
+# step 08: six figures, png and pdf, 300 dpi
+# every panel comes out of a table in results/
 # usage: python scripts/08_make_figures.py
 
 import argparse
@@ -36,8 +20,8 @@ import helpers as H
 
 STEP = "08_figures"
 
-# three colours, checked for colour blind separation before use. anything that
-# needs more than three groups is split into panels instead of adding colours
+# three colours, checked for colour blind separation
+# a fourth group gets a split panel
 BLUE = "#257de0"
 ORANGE = "#f47230"
 AQUA = "#00b894"
@@ -85,6 +69,7 @@ def soft_grid(ax, axis="y"):
 
 
 def ecdf(ax, values, color, label):
+    # a cumulative curve, not a box
     v = np.sort(np.asarray(values, dtype=float))
     v = v[np.isfinite(v)]
     if len(v) == 0:
@@ -100,10 +85,8 @@ def read(name, **kw):
     return pd.read_csv(path, sep="\t", **kw)
 
 
-################## the table every figure starts from ##################
-
-
 def modelling_table():
+    # the same join step 07 makes
     cohort = read("cohort.tsv", low_memory=False)
     pal = read("palindrome_features.tsv")
     if cohort is None or pal is None:
@@ -134,8 +117,7 @@ def figure1(df):
         ax.set_xlabel("mean log2 observed / expected")
         ax.set_ylabel("share of plasmids at or below")
         ax.set_title(title)
-        # the curve climbs from the bottom left, so the top left is the empty
-        # corner and the legend does not sit on top of the data there
+        # the curve leaves the top left empty
         ax.legend(loc="upper left")
         soft_grid(ax, "both")
 
@@ -177,7 +159,7 @@ def figure2(df):
             ok = x.notna() & y.notna()
             if ok.sum() < 10:
                 continue
-            # a little vertical jitter, because the counts are whole numbers
+            # whole counts, so jitter them
             rng = np.random.default_rng(7)
             ax.scatter(x[ok], y[ok] + rng.uniform(-0.18, 0.18, ok.sum()), s=9, alpha=0.35,
                        color=color, edgecolors="none", label="{0} (n={1})".format(lab, int(ok.sum())))
@@ -292,8 +274,7 @@ def figure4():
     ax.set_yticklabels(labels, fontsize=7)
     ax.set_xlabel("auroc, cluster disjoint folds")
     ax.set_title("baseline against mechanistic")
-    # the rows with the highest auroc are at the bottom, so the bottom left
-    # corner is the empty one
+    # bottom left is empty here
     ax.legend(loc="lower left")
     soft_grid(ax, "x")
 
@@ -325,7 +306,7 @@ def figure4():
         ax.set_yticklabels([t for _r, _c, _l, t in rows], fontsize=7)
         ax.set_xlabel("auroc gap")
         ax.set_title("the gaps, with 95 percent intervals")
-        # one kind of gap needs no legend, two do
+        # one kind of gap needs no legend
         if len(shown) > 1:
             ax.legend(loc="lower left")
         soft_grid(ax, "x")
@@ -353,7 +334,7 @@ def figure4():
             k += 1
     ax.axhline(0.5, color=INK2, lw=0.8, ls=":")
     ax.set_xticks(xpos)
-    # six bars of labels do not fit flat, so they lean
+    # six do not fit flat
     ax.set_xticklabels([l.replace("\n", " ") for l in labels], fontsize=7,
                        rotation=30, ha="right")
     ax.set_ylim(0.4, 1.0)
@@ -449,7 +430,7 @@ def figure6(df):
 
 def main():
     ap = argparse.ArgumentParser(description="draw the figures from the tables in results/")
-    ap.add_argument("--threads", type=int, default=1, help="kept so every step takes the same options")
+    ap.add_argument("--threads", type=int, default=1, help="ignored here, every step takes it")
     args = ap.parse_args()
     started = time.time()
     H.ensure_dirs()

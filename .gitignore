@@ -1,4 +1,4 @@
-# the downloaded archives and everything unpacked from them
+# the downloads and everything the pipeline makes out of them
 data/raw/
 data/work/
 
@@ -7,6 +7,6 @@ __pycache__/
 *.pyc
 .pytest_cache/
 
-# the environment, if anyone builds it inside the project folder
+# in case anyone builds the environment inside the project folder
 env/
 .venv/

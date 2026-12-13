@@ -1,17 +1,6 @@
 #!/usr/bin/env python
-# step 01: get every input the pipeline reads from its public archive
-#
-# three sources, all public and all pinned to one version
-#   PLSDB 2024_05_31_v2, from the figshare copy, because figshare serves the
-#   single files and the website only offers one 3.4 GB bundle that also holds
-#   blast and mash files we never open
-#   the NCBI taxonomy snapshot of 2024-06-01, which is the one closest to the
-#   PLSDB release date, so the host names resolve the way they did then
-#   the defense-finder and casfinder models, installed by defense-finder itself
-#
-# every file is checked against the md5 that figshare publishes, and the url,
-# the date, the size and a sha-256 of our own copy go into data/manifest.tsv
-#
+# step 01: download PLSDB, the taxonomy and the models
+# md5 checked, then written into data/manifest.tsv
 # usage: python scripts/01_download_plsdb.py [--skip-sequences] [--force]
 
 import argparse
@@ -34,7 +23,7 @@ FIGSHARE_VERSION = 2
 PLSDB_DOI = "10.6084/m9.figshare.27252609.v2"
 PLSDB_VERSION = "2024_05_31_v2"
 
-# the metadata tables we actually read, and the sequences
+# the metadata tables we read
 META_FILES = [
     "nuccore.csv",
     "nucc_identical.csv",
@@ -52,7 +41,7 @@ META_FILES = [
 ]
 SEQ_FILE = "sequences.fasta.bz2"
 
-# the name we save the PLSDB readme under, so it does not clash with ours
+# renamed because PLSDB ships its own README.md
 RENAME = {"README.md": "PLSDB_README.md"}
 
 TAXDUMP_URL = (
@@ -65,8 +54,7 @@ TAXDUMP_NAME = "new_taxdump_2024-06-01.zip"
 
 
 def fetch(url, dest, expect_md5=None, tries=3):
-    # writes to a .part file first, so a half finished download is never
-    # mistaken for a good one
+    # rename only when the md5 matches
     for attempt in range(1, tries + 1):
         part = dest + ".part"
         try:
@@ -114,15 +102,13 @@ def figshare_files():
 
 
 def install_models(models_dir, force):
-    # defense-finder installs its own models and casfinder with macsydata, so
-    # we let it do that rather than guess the layout it wants
+    # let defense-finder call macsydata
     os.makedirs(models_dir, exist_ok=True)
     have = os.path.isdir(os.path.join(models_dir, "defense-finder-models"))
     if have and not force:
         H.say(STEP, "the defense-finder models are already in data/raw/models")
         return True
-    # macsyfinder wants to see hmmsearch before it will even read its own
-    # configuration, so the stand in goes on the path first
+    # macsyfinder wants hmmsearch before its own config
     which, bindir = H.ensure_hmmsearch()
     H.say(STEP, "hmm searches will run with {0}".format(which))
     cmd = H.defense_finder_cmd() + ["update", "--models-dir", models_dir]
@@ -143,9 +129,9 @@ def install_models(models_dir, force):
 
 
 def model_versions(models_dir):
-    # macsydata writes a metadata.yml next to each model package
     rows = []
     for pkg in sorted(os.listdir(models_dir)) if os.path.isdir(models_dir) else []:
+        # macsydata writes a metadata.yml per package
         meta = os.path.join(models_dir, pkg, "metadata.yml")
         ver = ""
         if os.path.exists(meta):
@@ -166,7 +152,7 @@ def main():
     ap.add_argument("--skip-sequences", action="store_true",
                     help="leave the 2.0 GB sequence archive alone, for a metadata only run")
     ap.add_argument("--force", action="store_true", help="download again even if the file is already here")
-    ap.add_argument("--threads", type=int, default=1, help="kept so every step takes the same options")
+    ap.add_argument("--threads", type=int, default=1, help="ignored here, every step takes it")
     args = ap.parse_args()
 
     started = time.time()
@@ -216,7 +202,7 @@ def main():
         if not fetch(TAXDUMP_URL, tax_local):
             H.say(STEP, "could not download the NCBI taxonomy snapshot")
             return 1
-    # a quick look inside, because a truncated zip only shows up when it is read
+    # no checksum published
     with zipfile.ZipFile(tax_local) as z:
         if "rankedlineage.dmp" not in z.namelist():
             H.say(STEP, "the taxonomy zip has no rankedlineage.dmp in it")

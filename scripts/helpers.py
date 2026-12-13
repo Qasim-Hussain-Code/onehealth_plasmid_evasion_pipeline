@@ -1,11 +1,12 @@
 #!/usr/bin/env python
-# shared helpers for the plasmid evasion pipeline
-# paths, logging of time and memory and disk, fasta reading and writing, hashes
+# things every step needs
+# folders, log rows, fasta and checksums
 
 import csv
 import hashlib
 import os
 import platform
+import shutil
 import subprocess
 import sys
 import time
@@ -13,8 +14,7 @@ import time
 
 ################## where things live ##################
 
-# every script works out the repo root from its own location, so the pipeline
-# runs the same from any working directory
+# so the cwd does not matter
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(REPO, "data")
 RAW = os.path.join(DATA, "raw")
@@ -32,11 +32,9 @@ def ensure_dirs():
 
 ################## peak memory ##################
 
-# there is no single way to read peak memory on both windows and linux
-# on windows we ask the process api, elsewhere we use getrusage
-
 
 def peak_rss_mb():
+    # windows and linux share nothing here
     if os.name == "nt":
         import ctypes
         from ctypes import wintypes
@@ -57,8 +55,7 @@ def peak_rss_mb():
 
         c = COUNTERS()
         c.cb = ctypes.sizeof(c)
-        # the argument types have to be declared, otherwise the process handle
-        # is passed as a 32 bit value, the call fails and nothing is reported
+        # ctypes truncates the handle without these
         kernel32 = ctypes.WinDLL("kernel32")
         kernel32.GetCurrentProcess.restype = wintypes.HANDLE
         get_info = ctypes.WinDLL("psapi").GetProcessMemoryInfo
@@ -70,21 +67,20 @@ def peak_rss_mb():
     import resource
 
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    # linux reports kilobytes, macos reports bytes
+    # kilobytes on linux, bytes on macos
     if sys.platform == "darwin":
         return peak / 1e6
     return peak / 1e3
 
 
 def peak_rss_of_children_mb(pid_list_peak):
-    # the biggest working set any child process reached, in MB. on windows we
-    # have to watch a child while it runs, because once it has exited there is
-    # nothing left to ask
+    # the biggest working set, in MB
     return max(pid_list_peak) / 1e6 if pid_list_peak else float("nan")
 
 
 def watch_child_memory(proc, stop_flag, seen):
-    # polls a running child and keeps the largest working set it reaches
+    # a finished process cannot be asked
+    # so watch it on a thread
     import time as _time
 
     while not stop_flag[0] and proc.poll() is None:
@@ -135,6 +131,7 @@ def watch_child_memory(proc, stop_flag, seen):
 
 
 def tree_bytes(path):
+    # os.walk, this runs on windows too
     total = 0
     for root, _dirs, files in os.walk(path):
         for name in files:
@@ -146,7 +143,7 @@ def tree_bytes(path):
 
 
 def free_bytes(path):
-    return __import__("shutil").disk_usage(path).free
+    return shutil.disk_usage(path).free
 
 
 ################## the two log tables ##################
@@ -165,7 +162,7 @@ def _append_row(path, cols, row):
 
 
 def log_step(step, started, threads=1, note=""):
-    # called once at the end of every numbered script
+    # called at the end of every step
     ensure_dirs()
     _append_row(
         os.path.join(LOGS, "runtime.tsv"),
@@ -194,11 +191,11 @@ def log_step(step, started, threads=1, note=""):
 
 
 def say(step, msg):
-    # one printing style for the whole pipeline, so the logs are easy to follow
+    # keeps a piped log readable
     print("{0}: {1}".format(step, msg), flush=True)
 
 
-################## hashes and small file jobs ##################
+################## checksums, tables and fasta ##################
 
 
 def sha256(path, chunk=1 << 20):
@@ -212,6 +209,7 @@ def sha256(path, chunk=1 << 20):
     return h.hexdigest()
 
 
+# figshare publishes an md5
 def md5(path, chunk=1 << 20):
     h = hashlib.md5()
     with open(path, "rb") as fh:
@@ -236,11 +234,8 @@ def read_tsv(path):
         return list(csv.DictReader(fh, delimiter="\t"))
 
 
-################## fasta ##################
-
-
 def read_fasta(path):
-    # yields (name, sequence) with the name cut at the first space
+    # gives back (name, sequence)
     opener = open
     if path.endswith(".gz"):
         import gzip
@@ -271,18 +266,8 @@ def write_fasta(fh, name, seq, width=80):
 
 
 def ensure_hmmsearch():
-    # hmmer is the one piece of defense-finder that is not python, and it has
-    # no windows build. pyhmmer carries the same hmmer3 search code and has a
-    # windows wheel, so when there is no hmmsearch on the path we put our own
-    # one there, which answers the calls through pyhmmer.
-    #
-    # macsyfinder checks for hmmsearch when it builds its configuration, so
-    # this has to be in place before the models are installed as well as
-    # before anything is searched.
-    #
-    # returns (what will run, the folder to put on the path or None)
-    import shutil
-
+    # nobody builds hmmer for windows
+    # gives back what runs, and where
     found = shutil.which("hmmsearch")
     if found:
         return "hmmsearch from {0}".format(found), None
@@ -307,7 +292,7 @@ def env_with_hmmsearch(bindir):
     env = dict(os.environ)
     if bindir:
         env["PATH"] = bindir + os.pathsep + env.get("PATH", "")
-    # keep the temporary files of the tools inside the project
+    # keep the scratch files in the project
     env["TMPDIR"] = WORK
     env["TEMP"] = WORK
     env["TMP"] = WORK
@@ -318,10 +303,7 @@ def env_with_hmmsearch(bindir):
 
 
 def defense_finder_cmd():
-    # the console script sits next to the python that is running this, and
-    # that is more reliable than hoping it is on the path
-    import shutil
-
+    # next to the python pip installed it for
     here = os.path.dirname(sys.executable)
     for cand in (
         os.path.join(here, "Scripts", "defense-finder.exe"),
@@ -339,8 +321,7 @@ def defense_finder_cmd():
 
 
 def tool_versions():
-    # collected into logs/versions.tsv so every number in the README can be
-    # traced back to the build that produced it
+    # step 00 writes these into logs/versions.tsv
     rows = []
     rows.append({"what": "python", "version": platform.python_version()})
     rows.append({"what": "platform", "version": platform.platform()})
@@ -363,7 +344,7 @@ def tool_versions():
             rows.append({"what": mod, "version": getattr(m, "__version__", "unknown")})
         except Exception as err:
             rows.append({"what": mod, "version": "not installed ({0})".format(err)})
-    # defense-finder sits next to the python we are running, not on the path
+    # command line only
     asked = [
         ("defense-finder", defense_finder_cmd() + ["version"]),
         ("macsyfinder", [sys.executable, "-c", "import macsypy; print(macsypy.__version__)"]),

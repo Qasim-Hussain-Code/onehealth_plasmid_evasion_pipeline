@@ -1,16 +1,7 @@
 #!/usr/bin/env python
-# checks that the foundation model is given exactly the same folds as the rest
-#
-# the point of adding tabpfn was to ask whether a tabular foundation model
-# holds up better than the classical models on plasmid clusters it has never
-# seen. that question only means anything if all three families are trained
-# and scored on identical rows, so this test takes the fold numbers the
-# pipeline works out, runs all three families through the same code path with
-# a stand in estimator that records what it was trained on, and checks
-#   the training rows are the same for every family, fold by fold
-#   no backbone cluster appears in a training fold and its test fold at once
-#   no near identical plasmid group straddles a fold either
-# the same checks then run again on the folds the real run wrote out.
+# checks every family is handed the same folds
+# the comparison only means something on identical rows
+# a stand in estimator writes down its training rows
 
 import os
 import sys
@@ -28,8 +19,8 @@ FAMILIES = ["logistic_l2", "gbm_calibrated", "tabpfn"]
 
 
 class Recorder:
-    # stands in for a real estimator and writes down which rows it was given.
-    # the first column of X carries the row number, so the rows can be named
+    # writes down which rows it was handed
+    # the first column of X is the row
     def __init__(self, store):
         self.store = store
 
@@ -46,10 +37,10 @@ class Recorder:
 def fake_data(n=180, n_clusters=30, seed=0):
     rng = np.random.default_rng(seed)
     cluster = np.repeat(np.array(["c%02d" % i for i in range(n_clusters)]), n // n_clusters)
-    # every plasmid in a cluster carries the cluster's label, as in the real data
+    # one label per cluster
     lab_per_cluster = rng.integers(0, 2, n_clusters)
     y = np.repeat(lab_per_cluster, n // n_clusters)
-    # two near identical groups inside each cluster
+    # two near identical groups per cluster
     mash = np.array(["{0}_m{1}".format(c, i % 2) for i, c in enumerate(cluster)])
     X = np.column_stack([np.arange(len(y)), rng.normal(size=(len(y), 3))])
     return X, y, cluster, mash
@@ -83,7 +74,7 @@ def test_no_cluster_is_in_a_training_fold_and_its_test_fold(monkeypatch):
 
 
 def test_a_random_split_really_does_share_clusters():
-    # the audit compares against a split that leaks, so check that it leaks
+    # the audit needs this split to leak
     _X, y, cluster, _mash = fake_data()
     fold = M.make_folds(y, cluster, 5, 20241231, "random")
     shared = 0
@@ -114,7 +105,7 @@ def test_the_row_cap_keeps_the_share_of_positives():
     assert len(yc) <= M.TABPFN_MAX_TRAIN_ROWS + 2
     assert len(notes) == 1
     assert abs(yc.mean() - y.mean()) < 0.02
-    # a table that is already small enough is passed through untouched
+    # a small enough table comes back untouched
     notes2 = []
     Xs, ys = M.cap_training_rows(X[:100], y[:100], 7, notes2)
     assert len(ys) == 100
@@ -129,10 +120,9 @@ def test_the_folds_the_real_run_wrote_are_disjoint():
     for (target, split), g in folds.groupby(["target", "split"]):
         if split == "random":
             continue
-        # each split keeps a different thing whole. the cluster disjoint one
-        # keeps the backbone cluster, and with it the near identical group
-        # inside it. the replicon one keeps the replicon family, and a backbone
-        # cluster may well straddle two of those, so it is not checked here
+        # the two splits keep different things whole
+        # cluster disjoint keeps the backbone cluster
+        # the replicon split keeps the family instead
         if split == "cluster_disjoint":
             keys = ["mob_primary", "mash_cluster"]
         else:
@@ -143,7 +133,7 @@ def test_the_folds_the_real_run_wrote_are_disjoint():
             train = g[g["fold"] != k]
             for key in keys:
                 assert set(train[key]).isdisjoint(set(test[key])), (target, split, k, key)
-        # every plasmid sits in exactly one fold
+        # every plasmid in exactly one fold
         assert g["NUCCORE_ACC"].duplicated().sum() == 0
 
 

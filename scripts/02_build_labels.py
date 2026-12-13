@@ -1,22 +1,6 @@
 #!/usr/bin/env python
-# step 02: turn the PLSDB tables into one plasmid table and one cluster table
-#
-# what happens here
-#   near identical plasmids are grouped by single linkage on the mash pairs
-#   PLSDB publishes, and the records PLSDB dropped as identical are attached to
-#   the record they were dropped in favour of, so their host counts too
-#   host range and the one health sectors are counted on the MOB-suite primary
-#   cluster, which groups whole plasmid backbones rather than copies of the
-#   same plasmid
-#   the two labels of the benchmark are written at cluster level
-#
-# why the backbone cluster and not the mash cluster: the mash pairs PLSDB
-# publishes stop at a distance of 0.00123693, which is about 99.9 percent
-# identity, and 45071 of the 50632 groups that fall out of it hold a single
-# plasmid. a group of one can never be seen in two genera, so host range
-# counted that way mostly measures how often somebody sequenced the plasmid.
-# the backbone clusters are coarser and 2435 of them do span two genera.
-#
+# step 02: the plasmid table and the cluster table
+# host range and sectors, per backbone cluster
 # usage: python scripts/02_build_labels.py [--threads N]
 
 import argparse
@@ -35,7 +19,7 @@ STEP = "02_labels"
 
 TAXDUMP_ZIP = "new_taxdump_2024-06-01.zip"
 
-# the words in the PLSDB ecosystem tags that place a record outside a host
+# used when PLSDB gives no host taxid
 ENV_TAGS = {
     "soil", "aquatic", "freshwater", "marine", "brackish", "sediment", "groundwater",
     "wastewater", "sewage", "sludge", "terrestrial", "wetland", "gaseous", "material",
@@ -46,10 +30,8 @@ ENV_TAGS = {
 FOOD_TAGS = {"food", "meat", "dairy", "fermented", "milk", "cheese", "vegetable", "fruit", "seafood"}
 
 
-################## small helpers ##################
-
-
 def union_find_pairs(pairs, members):
+    # single linkage over the published pairs
     parent = {m: m for m in members}
 
     def find(x):
@@ -72,8 +54,7 @@ def union_find_pairs(pairs, members):
 
 
 def ranked_lineage(zip_path, taxids):
-    # rankedlineage.dmp is about 400 MB, so we read it straight out of the zip
-    # and keep only the host taxids PLSDB actually uses
+    # straight out of the zip
     want = set(str(t) for t in taxids)
     got = {}
     with zipfile.ZipFile(zip_path) as z:
@@ -83,7 +64,7 @@ def ranked_lineage(zip_path, taxids):
                 f = [x.strip() for x in line.split("\t|")]
                 if not f or f[0] not in want:
                     continue
-                # tax_id, tax_name, species, genus, family, order, class, phylum, kingdom, superkingdom
+                # the column order in rankedlineage.dmp
                 got[f[0]] = {
                     "name": f[1] if len(f) > 1 else "",
                     "kingdom": f[8] if len(f) > 8 else "",
@@ -95,8 +76,7 @@ def ranked_lineage(zip_path, taxids):
 
 
 def sector_of(host_taxid, tags, lineage):
-    # one sector per record, taken in this order, so a pig that was sampled on
-    # a farm counts as animal rather than as environment
+    # the order matters here
     tagset = set(t.strip().lower() for t in (tags or "").split(",") if t.strip())
     if host_taxid and host_taxid not in ("-1", "", "nan"):
         if host_taxid == "9606":
@@ -117,17 +97,14 @@ def sector_of(host_taxid, tags, lineage):
 
 
 def uid_list(cell):
-    # one biosample often covers every replicon of the same genome, and PLSDB
-    # writes them all into one cell, like [2737857725, 2737597347]. we give
-    # each plasmid record its own row, otherwise the join finds nothing
+    # several uids per cell
     if not isinstance(cell, str):
         return []
     return re.findall(r"\d+", cell)
 
 
 def replicon_family(name):
-    # IncFIB(AP001918) and IncFIB(K) are the same family, and the Col plasmids
-    # are named the same way
+    # IncFIB(AP001918) and IncFIB(K) are one family
     base = re.split(r"[(_]", name)[0]
     return base.strip()
 
@@ -137,7 +114,7 @@ def replicon_family(name):
 
 def main():
     ap = argparse.ArgumentParser(description="build the plasmid and cluster tables from the PLSDB metadata")
-    ap.add_argument("--threads", type=int, default=1, help="kept so every step takes the same options")
+    ap.add_argument("--threads", type=int, default=1, help="ignored here, every step takes it")
     args = ap.parse_args()
     started = time.time()
     H.ensure_dirs()
@@ -165,8 +142,7 @@ def main():
     bio_small = bio[["NUCCORE_UID", "BIOSAMPLE_ACC", "ECOSYSTEM_tags", "ECOSYSTEM_taxid"]].copy()
     bio_small["NUCCORE_UID"] = bio_small["NUCCORE_UID"].map(uid_list)
     bio_small = bio_small.explode("NUCCORE_UID").dropna(subset=["NUCCORE_UID"])
-    # where a record turns up in more than one biosample row, keep the row that
-    # actually says something about where it came from
+    # keep the most informative biosample row
     bio_small["_known"] = (bio_small["ECOSYSTEM_taxid"].fillna("-1") != "-1").astype(int) + \
                           bio_small["ECOSYSTEM_tags"].notna().astype(int)
     bio_small = (bio_small.sort_values(["NUCCORE_UID", "_known"], ascending=[True, False])
@@ -206,8 +182,7 @@ def main():
     nuc = nuc.merge(rep_n, on="NUCCORE_ACC", how="left").merge(rep_fam, on="NUCCORE_ACC", how="left")
     nuc["replicon_count"] = nuc["replicon_count"].fillna(0).astype(int)
     nuc["replicon_families"] = nuc["replicon_families"].fillna("none")
-    # one family per plasmid for the replicon disjoint split, the first in
-    # alphabetical order so the choice does not depend on the input order
+    # first alphabetically, never row order
     nuc["replicon_family_main"] = nuc["replicon_families"].map(lambda s: s.split(",")[0])
 
     ################## amr genes ##################
@@ -226,7 +201,7 @@ def main():
     nuc["amr_drug_classes"] = nuc["amr_drug_classes"].fillna("")
     nuc["amr_positive"] = (nuc["amr_gene_count"] > 0).astype(int)
 
-    # the carbapenemase families we compare later
+    # the carbapenemase families step 07 compares
     sym = amr.assign(low=amr["gene_symbol"].str.lower())
     for flag, pat in (
         ("has_kpc", r"kpc"),
@@ -260,9 +235,7 @@ def main():
 
     ################## host observations, including the dropped copies ##################
 
-    # PLSDB removes records that are identical to one it keeps. those records
-    # were still found in a host, so we count their host and their sector with
-    # the record they were dropped in favour of
+    # a dropped copy still had a host
     H.say(STEP, "adding the hosts of the {0} records PLSDB dropped as identical".format(len(ident)))
     ident = ident.merge(tax[taxcols], on="TAXONOMY_UID", how="left")
     ident = ident.merge(bio_small, on="NUCCORE_UID", how="left")
@@ -296,7 +269,7 @@ def main():
     cl = cl.merge(sect.apply(lambda s: ",".join(sorted(set(s)))).rename("sectors"), on="mob_primary", how="left")
     cl["n_sectors"] = cl["n_sectors"].fillna(0).astype(int)
     cl["sectors"] = cl["sectors"].fillna("")
-    # the stricter reading of one health, human and animal and environment only
+    # the strict reading, three sectors only
     strict = {"human", "animal", "environment"}
     cl["n_sectors_strict"] = cl["sectors"].map(lambda s: len(set(s.split(",")) & strict))
 
@@ -304,16 +277,14 @@ def main():
     cl = cl.merge(amr_any, on="mob_primary", how="left")
     cl["cluster_amr_positive"] = cl["cluster_amr_positive"].fillna(0).astype(int)
 
-    # label 1, broad host range. only clusters seen in at least two places can
-    # show a second genus, so the narrow class is the ones seen twice or more
-    # and still in one genus
+    # label 1, broad host range
+    # a cluster seen once gets no label
     cl["label_broad_host"] = pd.NA
     measurable = cl["n_records"] >= 2
     cl.loc[measurable & (cl["n_genera"] >= 2), "label_broad_host"] = 1
     cl.loc[measurable & (cl["n_genera"] == 1), "label_broad_host"] = 0
 
-    # label 2, amr carriage across sectors. the same rule applies, a cluster
-    # needs two records with a known sector before it can show two sectors
+    # label 2, amr across sectors, same rule
     cl["label_cross_sector_amr"] = pd.NA
     sector_measurable = cl["cluster_amr_positive"] == 1
     n_known = obs[obs["sector"] != "unknown"].groupby("mob_primary").size().rename("n_sector_known")

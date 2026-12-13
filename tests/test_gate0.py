@@ -1,12 +1,6 @@
 #!/usr/bin/env python
 # checks the statistics the exploratory step leans on
-#
-# two of them matter most. the first is that a target is never predicted from
-# a column it is built from: asking whether a plasmid carries an anti
-# restriction gene, while handing the model the count of those genes, gives a
-# perfect score and says nothing. that happened once and the guard below is
-# what stops it coming back. the second is that residualising really does take
-# the covariate out, because every comparison in that step is made on residuals.
+# a target must never come from its own column
 
 import os
 import sys
@@ -56,17 +50,16 @@ def test_residualising_removes_the_covariate():
     df = pd.DataFrame({"y": y, "gc": gc})
     resid = G.residualise(df, "y", ["gc"])
     assert len(resid) == n
-    # what is left no longer moves with gc
+    # this no longer moves with gc
     from scipy import stats
 
     assert abs(stats.pearsonr(resid, gc)[0]) < 1e-9
-    # and it is not simply the original column back again
+    # and not the original column back
     assert abs(stats.pearsonr(resid, y)[0]) < 0.9
 
 
 def test_partial_correlation_drops_a_shared_driver():
-    # x and y only move together because both follow gc, so once gc is taken
-    # out there should be nothing left between them
+    # both only follow gc, so nothing is left
     rng = np.random.default_rng(3)
     n = 800
     gc = rng.normal(size=n)
@@ -94,8 +87,7 @@ def test_holm_matches_the_hand_worked_case():
 
 
 def test_a_target_is_never_predicted_from_what_it_is_made_of():
-    # anti_rm_pos is anti_rm_n turned into yes or no, and antidefence_n counts
-    # anti_rm_n inside it, so neither may be handed to the model
+    # both hold anti_rm_n, so neither may go in
     path = os.path.join(RESULTS, "gate0_cv_auroc.tsv")
     if not os.path.exists(path):
         return
@@ -107,25 +99,25 @@ def test_a_target_is_never_predicted_from_what_it_is_made_of():
         for target, not_allowed in banned.items():
             if r["target"] == target:
                 assert used.isdisjoint(not_allowed), (target, used & not_allowed)
-    # and nothing scores a perfect auroc, which is what leakage looks like
+    # and nothing comes back near perfect
     assert (cv["auroc"] < 0.99).all()
 
 
 def test_the_exploratory_tables_do_not_overwrite_the_primary_ones():
-    # every table this step writes starts with gate0_, so the primary results
-    # cannot be touched by it
+    # read against the source, not a run
+    # every table it writes starts with gate0_
     import re
 
     src = open(os.path.join(os.path.dirname(RESULTS), "scripts",
                             "09_gate0_exploratory.py"), encoding="utf-8").read()
-    # only the writing calls, so the tables it reads are not counted
+    # the writing calls only
     written = re.findall(r'to_csv\(\s*os\.path\.join\(H\.RESULTS,\s*"([^"]+)"', src)
     assert written, "no written tables found in the source"
     for name in written:
         assert name.startswith("gate0_"), name
-    # and it writes one figure, which is the only other thing it leaves behind
+    # one figure, the only other output
     figures = re.findall(r'os\.path\.join\(H\.FIGURES,\s*"([^"]+)"', src)
     for name in figures:
         assert name.startswith("fig07_"), name
-    # the tables it reads are the primary ones, and they are only read
+    # the primary tables, reading side only
     assert 'pd.read_csv(os.path.join(H.RESULTS, "cohort.tsv")' in src

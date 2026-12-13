@@ -1,6 +1,6 @@
 #!/usr/bin/env python
-# the pipeline scripts are named 01_... to 08_..., and a name that starts with
-# a digit cannot be imported the usual way, so we load them by path
+# python will not import 00_ as a module
+# so these are loaded by path
 
 import importlib.util
 import os
@@ -11,8 +11,7 @@ REPO = os.path.dirname(HERE)
 SCRIPTS = os.path.join(REPO, "scripts")
 sys.path.insert(0, SCRIPTS)
 
-# pytest.ini keeps the temporary files of a test run under data/work, and
-# pytest will not create the folders above it, so we do that here
+# pytest will not create its basetemp's parents
 os.makedirs(os.path.join(REPO, "data", "work"), exist_ok=True)
 
 

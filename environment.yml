@@ -1,7 +1,6 @@
 name: onehealth-plasmid-evasion
-# Exact resolved versions of everything below are written to logs/versions.tsv
-# by scripts/00_env_report.py at run time, so the README numbers can be traced
-# back to the build that produced them.
+# step 00 writes the versions that actually got resolved into logs/versions.tsv,
+# so a number in the README can be traced back to the build it came off
 channels:
   - conda-forge
 dependencies:
@@ -17,22 +16,22 @@ dependencies:
   - pytest>=8.0
   - pip
   - pip:
-      # pyrodigal and pyhmmer are not on conda-forge for win-64, but both ship
-      # binary wheels on PyPI for win_amd64 / manylinux / macos.
+      # neither of these is on conda-forge for win-64, but both publish wheels
+      # on pypi for win_amd64, manylinux and macos
       - pyrodigal>=3.6
       - pyhmmer>=0.12
-      # Pulls macsyfinder==2.1.4. DefenseFinder models are installed separately
-      # by scripts/01_download_plsdb.py (pinned release 3.1.0).
+      # brings macsyfinder 2.1.4 with it. the models themselves are a separate
+      # download, which scripts/01_download_plsdb.py handles.
       - mdmparis-defense-finder==3.0.0
-      # The tabular foundation model, run on cpu. It brings torch with it, so
-      # this is the heaviest thing in the environment by a long way. Install
-      # torch from the cpu index first if you do not want the cuda build:
+      # the tabular foundation model. it pulls torch in, which makes it by far
+      # the heaviest thing here. if you do not want the cuda build, install
+      # torch from the cpu index first:
       #   pip install torch --index-url https://download.pytorch.org/whl/cpu
       #
-      # Pinned to the 2.x line on purpose. From version 10 onwards tabpfn asks
-      # for a Prior Labs account and an accepted licence before it will run at
-      # all, even on a cpu with no network calls, and it stops with a
-      # registration link instead of fitting. Version 2.2.1 fetches its
-      # weights from huggingface and runs offline. If you have a key, set
-      # TABPFN_TOKEN and you can move the pin up.
+      # the pin on the 2.x line is deliberate. from version 10 onwards tabpfn
+      # wants a Prior Labs account and an accepted licence before it will run
+      # at all, even on a cpu with no network calls, and it stops with a
+      # registration link where the fit should be. 2.2.1 takes its weights from
+      # huggingface and runs offline. set TABPFN_TOKEN if you have a key and
+      # the pin can move up.
       - tabpfn==2.2.1

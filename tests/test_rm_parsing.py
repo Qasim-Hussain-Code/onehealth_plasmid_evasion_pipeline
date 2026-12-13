@@ -1,13 +1,7 @@
 #!/usr/bin/env python
-# checks how defense-finder output is turned into the three evasion measures
-#
-# the one that needs the most care is the orphan methyltransferase. a
-# methyltransferase that sits in a system with a restriction enzyme is part of
-# a working restriction modification system, and the plasmid gains nothing from
-# it. a methyltransferase on its own marks the plasmid's dna as already
-# methylated without cutting anything, which is the thing we want to count. so
-# a count that lumped the two together would be measuring the wrong thing, and
-# these tests pin the difference down on tables built here by hand.
+# checks how defense-finder output becomes the three evasion measures
+# the orphan methyltransferase is the one that needs care
+# on its own it marks the dna as methylated
 
 import os
 import sys
@@ -30,7 +24,7 @@ def test_rm_role_reads_the_gene_names():
     for name in ("REase", "Type_I_REase", "RM_Type_II_REase", "HsdR", "Res",
                  "restriction_endonuclease"):
         assert D.rm_role(name) == "rease", name
-    # the specificity subunit is neither, and neither is anything unrelated
+    # the specificity subunit is neither
     for name in ("HsdS", "Specificity", "", "SduA"):
         assert D.rm_role(name) == "other", name
 
@@ -41,7 +35,7 @@ def test_model_set_comes_from_the_package_path():
     assert D.model_set("CasFinder/CAS_Class1") == "Cas"
     assert D.model_set("defense-finder-models/DefenseFinder/Gabija") == "DefenseFinder"
     assert D.model_set("") == "DefenseFinder"
-    # windows path separators turn up in the model_fqn column on this laptop
+    # model_fqn arrives with backslashes on windows
     assert D.model_set(r"defense-finder-models\ADF\Ocr") == "ADF"
 
 
@@ -59,7 +53,7 @@ def test_anti_family_sorts_the_anti_defence_kinds():
 
 
 def genes_frame(rows):
-    # the column names defense-finder writes
+    # the columns defense-finder writes, in its order
     return pd.DataFrame(rows, columns=["replicon", "hit_id", "gene_name", "sys_id",
                                        "type", "subtype", "model_fqn", "activity"])
 
@@ -78,7 +72,7 @@ def test_classify_genes_puts_each_row_in_one_group():
 
 
 def test_activity_column_is_enough_even_without_the_adf_package():
-    # older output does not carry the package path, but it does say antidefense
+    # older output has no package path
     g = genes_frame([["p1", "p1_1", "Ocr", "s1", "AntiRM", "Ocr", "", "Antidefense"]])
     out = D.classify_genes(g)
     assert out["group"].iloc[0] == "anti_rm"
@@ -121,8 +115,7 @@ def test_one_complete_system_and_one_orphan_on_the_same_plasmid():
 
 
 def test_the_specificity_subunit_does_not_complete_a_system():
-    # a type I system needs HsdM and HsdR. HsdM with HsdS alone is still a
-    # methyltransferase with nothing to cut
+    # a type I system wants HsdM and HsdR
     g = D.classify_genes(genes_frame([
         ["p4", "p4_1", "HsdM", "p4_RM_1", "RM", "RM_Type_I", "defense-finder-models/RM/RM_Type_I", "Defense"],
         ["p4", "p4_2", "HsdS", "p4_RM_1", "RM", "RM_Type_I", "defense-finder-models/RM/RM_Type_I", "Defense"],
@@ -170,16 +163,16 @@ def test_no_hits_at_all_still_gives_one_row_per_plasmid():
 
 
 def hmmer_frame(rows):
-    # the column names defense-finder uses in its hmmer hit table
+    # the hmmer hit table, a row per profile hit
     return pd.DataFrame(rows, columns=["hit_id", "replicon", "hit_pos", "hit_sequence_length",
                                        "gene_name", "i_eval", "hit_score", "hit_profile_cov",
                                        "hit_seq_cov", "hit_begin_match", "hit_end_match"])
 
 
 def test_a_methyltransferase_outside_any_system_is_an_orphan():
-    # this is the case the genes table never shows: defense-finder only names
-    # a system when it finds the whole of it, so a lone methyltransferase is
-    # in the hit table and nowhere else
+    # the case the gene table never shows
+    # a system is only named once it is whole
+    # so a lone one is in the hit table only
     genes = D.classify_genes(genes_frame([]))
     hmmer = hmmer_frame([
         ["p1_4", "p1", "4", "300", "RM_Type_II__Type_II_MTases_FAM_1", "1e-40", "200", "0.9", "0.9", "1", "300"],

@@ -1,27 +1,7 @@
 #!/usr/bin/env python
-# step 06: what each plasmid carries to get past a new host's defences
-#
-# three things come out of this step
-#   anti defence genes, from the antidefensefinder models (anti restriction,
-#   anti crispr, anti sos and the rest)
-#   complete restriction modification systems
-#   orphan methyltransferases, meaning a methyltransferase with no restriction
-#   enzyme to go with it, which protects the plasmid without cutting anything
-#
-# genes are called here with pyrodigal rather than inside defense-finder, for
-# one reason: we need the position of every gene on the plasmid so we can ask
-# how close the anti defence genes sit to the transfer origin. the settings are
-# the ones defense-finder uses itself, meta mode under 100 kb and a trained
-# model above it, and the proteins are named the way it names them, so
-# defense-finder sees exactly what it would have produced.
-#
-# about hmmer: defense-finder is python all the way down apart from the
-# hmmsearch calls macsyfinder makes, and hmmer has no windows build. when
-# there is no hmmsearch on the path, this step puts scripts/hmmsearch_shim.py
-# there under that name, which runs the same hmmer3 search through pyhmmer.
-# where a real hmmsearch exists it is used and the stand in is left alone.
-# logs/versions.tsv records which of the two ran.
-#
+# step 06: what each plasmid carries past a host's defences
+# anti defence genes, restriction modification systems, orphan methyltransferases
+# genes called here, so we keep the positions
 # usage: python scripts/06_defence_features.py [--threads N] [--keep-work]
 
 import argparse
@@ -40,11 +20,10 @@ import helpers as H
 
 STEP = "06_defence"
 
-# pyrodigal is recommended in meta mode for short sequences, and defense-finder
-# draws the line at 100 kb, so we draw it in the same place
+# defense-finder puts the meta mode line here
 META_UNDER = 100000
 
-# how close to the transfer origin counts as the leading region
+# the leading region cut off
 LEADING_WINDOW = 10000
 
 
@@ -59,7 +38,6 @@ def call_genes(fasta, out_faa, out_coords, want):
     n_seq = 0
     with open(out_faa, "w", encoding="utf-8", newline="\n") as fh:
         for name, seq in H.read_fasta(fasta):
-            # the fasta can hold more than the cohort, so we skip the rest
             if name not in want:
                 continue
             if len(seq) < META_UNDER:
@@ -93,9 +71,8 @@ def call_genes(fasta, out_faa, out_coords, want):
 def run_defense_finder(proteins, outdir, models_dir, threads, bindir, spawn=False):
     env = H.env_with_hmmsearch(bindir)
     index_dir = os.path.join(H.WORK, "df_index")
-    # by default the hmm searches run inside one process, which reads the
-    # protein file once instead of once per profile. --spawn-hmmsearch asks
-    # for the usual way, one hmmsearch program per profile
+    # reads the 140 MB file once
+    # --spawn-hmmsearch gets the ordinary behaviour back
     launcher = ([sys.executable, os.path.join(H.SCRIPTS, "df_inprocess.py")]
                 if not spawn else H.defense_finder_cmd())
     cmd = launcher + [
@@ -109,8 +86,7 @@ def run_defense_finder(proteins, outdir, models_dir, threads, bindir, spawn=Fals
         proteins,
     ]
     H.say(STEP, "running defense-finder with the antidefensefinder models")
-    # the searches run in a child process, so we watch it while it works and
-    # write down the most memory it ever used
+    # windows forgets a child's peak
     import threading
 
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
@@ -122,24 +98,17 @@ def run_defense_finder(proteins, outdir, models_dir, threads, bindir, spawn=Fals
     stop[0] = True
     watcher.join(timeout=10)
     peak = H.peak_rss_of_children_mb(seen)
-    if peak == peak:
+    if peak == peak:   # nan if the watcher never managed to read the process
         H.say(STEP, "the search used up to {0:.0f} MB".format(peak))
         with open(os.path.join(H.LOGS, "defense_finder_memory.txt"), "w", encoding="utf-8") as fh:
             fh.write("peak working set of the defense-finder process: {0:.0f} MB\n".format(peak))
 
-    class _Done(object):
-        pass
-
-    out = _Done()
-    out.returncode = proc.returncode
-    out.stdout = stdout
-    out.stderr = stderr
-    if out.returncode != 0:
+    if proc.returncode != 0:
         H.say(STEP, "defense-finder did not finish")
-        sys.stderr.write((out.stdout or "")[-3000:] + "\n")
-        sys.stderr.write((out.stderr or "")[-3000:] + "\n")
+        sys.stderr.write((stdout or "")[-3000:] + "\n")
+        sys.stderr.write((stderr or "")[-3000:] + "\n")
         return False
-    tail = " ".join((out.stdout or "").split()[-40:])
+    tail = " ".join((stdout or "").split()[-40:])
     if tail:
         H.say(STEP, "defense-finder said: {0}".format(tail))
     return True
@@ -149,8 +118,7 @@ def run_defense_finder(proteins, outdir, models_dir, threads, bindir, spawn=Fals
 
 
 def find_table(outdir, keyword):
-    # defense-finder writes its own merged tables next to the macsyfinder ones,
-    # so we look for its naming first and only then fall back to a wider search
+    # its own merged tables first
     hits = sorted(glob.glob(os.path.join(outdir, "*defense_finder_{0}*.tsv".format(keyword))))
     hits += sorted(glob.glob(os.path.join(outdir, "**", "*defense_finder_{0}*.tsv".format(keyword)),
                              recursive=True))
@@ -168,8 +136,7 @@ def find_table(outdir, keyword):
 
 
 def col(df, *names):
-    # the column names of defense-finder have changed between versions, so we
-    # look for any of the names we know rather than insist on one
+    # these names have moved between versions
     low = {c.lower(): c for c in df.columns}
     for n in names:
         if n.lower() in low:
@@ -185,8 +152,7 @@ ANTI_SOS = re.compile(r"anti.?sos|\bpsi[ab]\b|\bgam\b", re.I)
 
 
 def anti_family(text):
-    # which kind of anti defence a hit belongs to. the order matters, because
-    # some names would match more than one pattern
+    # anti crispr is the most specific
     if ANTI_CRISPR.search(text):
         return "anti_crispr"
     if ANTI_RM.search(text):
@@ -197,8 +163,7 @@ def anti_family(text):
 
 
 def rm_role(gene_name):
-    # is this the methyltransferase of a restriction modification system, or
-    # the enzyme that does the cutting
+    # methyltransferase, cutting enzyme or neither
     t = (gene_name or "").lower()
     toks = [x for x in re.split(r"[^a-z0-9]+", t) if x]
     if any("mtase" in x or "methyl" in x or x in ("hsdm", "mod", "dam", "dcm", "m") for x in toks):
@@ -209,8 +174,7 @@ def rm_role(gene_name):
 
 
 def model_set(fqn):
-    # the model package a hit came from tells us what it is, which is steadier
-    # than reading the names
+    # steadier than the gene name
     f = (fqn or "").replace("\\", "/").lower()
     if "/adf" in f or "antidefense" in f:
         return "ADF"
@@ -222,7 +186,7 @@ def model_set(fqn):
 
 
 def classify_genes(genes):
-    # one row per detected gene, with the group it belongs to
+    # one row per gene, with its group
     c_rep = col(genes, "replicon", "replicon_name")
     c_hit = col(genes, "hit_id", "hit")
     c_gene = col(genes, "gene_name", "gene_ref", "hit_gene_ref")
@@ -244,7 +208,7 @@ def classify_genes(genes):
     }).fillna("")
 
     out["model_set"] = out["model_fqn"].map(model_set)
-    # the activity column, where there is one, is the plainest signal of all
+    # newer output has an activity column
     anti = out["activity"].str.contains("anti", case=False, na=False) | (out["model_set"] == "ADF")
     text = out["type"] + " " + out["subtype"] + " " + out["gene_name"]
     out["group"] = "defence_other"
@@ -257,14 +221,13 @@ def classify_genes(genes):
 
 ################## orphan methyltransferases ##################
 
-# the names the restriction modification profiles use for the two activities
+# how the profiles name the two activities
 MTASE_HIT = re.compile(r"mtase|methyl|hsdm", re.I)
 REASE_HIT = re.compile(r"rease|endonuc|hsdr", re.I)
 
 
 def complete_rm_hit_ids(genes):
-    # the proteins that sit in a restriction modification system which has
-    # both activities in it, so they are not orphans
+    # in a complete system, not orphans
     g = genes.copy()
     g["acc"] = g["replicon"]
     roles = g[g["group"].isin(["rm_mtase", "rm_rease"])]
@@ -277,13 +240,8 @@ def complete_rm_hit_ids(genes):
 
 
 def orphan_mtases(hmmer, genes, accessions):
-    # defense-finder only names a restriction modification system when it finds
-    # the whole thing, so a methyltransferase sitting on its own never reaches
-    # the gene table. counting orphans from that table alone gave 9 of 3998
-    # plasmids, which is an artefact of how the tool reports rather than a
-    # measurement. the hmmer table holds every profile hit, so we count there:
-    # a methyltransferase protein that is not part of a complete system is an
-    # orphan, which is the thing that protects a plasmid without cutting.
+    # never reaches the gene table
+    # so count from the hmmer table instead
     base = pd.DataFrame({"NUCCORE_ACC": list(accessions)})
     if hmmer is None or not len(hmmer):
         for c in ("rm_mtase_hits_n", "rm_rease_hits_n", "orphan_mtase_n"):
@@ -317,7 +275,6 @@ def orphan_mtases(hmmer, genes, accessions):
 
 
 def per_plasmid(genes, accessions):
-    # counts per plasmid, and the orphan methyltransferases
     base = pd.DataFrame({"NUCCORE_ACC": list(accessions)})
     if genes is None or not len(genes):
         for c in ("defence_systems_n", "antidefence_n", "anti_rm_n", "anti_crispr_n",
@@ -330,13 +287,11 @@ def per_plasmid(genes, accessions):
     g = genes.copy()
     g["acc"] = g["replicon"]
 
-    # a restriction modification system counts as complete when the same system
-    # has both a methyltransferase and a restriction enzyme in it
+    # both activities, one sys_id
     roles = g[g["group"].isin(["rm_mtase", "rm_rease"])]
     sys_roles = roles.groupby(["acc", "sys_id"])["group"].agg(set)
     complete_sys = {k for k, v in sys_roles.items() if {"rm_mtase", "rm_rease"} <= v}
-    # type IIG enzymes are one protein that both methylates and cuts, so a
-    # system of that subtype is complete on its own
+    # a type IIG enzyme is complete alone
     iig = g[(g["model_set"] == "RM") & g["subtype"].str.contains("IIG", case=False, na=False)]
     complete_sys |= set(zip(iig["acc"], iig["sys_id"]))
     g["in_complete_rm"] = [(a, s) in complete_sys for a, s in zip(g["acc"], g["sys_id"])]
@@ -350,7 +305,6 @@ def per_plasmid(genes, accessions):
         ("rm_mtase_n", g["group"] == "rm_mtase"),
         ("rm_rease_n", g["group"] == "rm_rease"),
         ("cas_n", g["group"] == "cas"),
-        # a methyltransferase that is not part of a complete system
         ("orphan_mtase_n", (g["group"] == "rm_mtase") & (~g["in_complete_rm"])),
     ):
         counts[name] = g[sel].groupby("acc").size()
@@ -491,8 +445,7 @@ def main():
 
     feat = per_plasmid(genes, accessions)
 
-    # the orphan methyltransferases are counted from the full hit table, not
-    # from the genes that were placed in a system, for the reason given above
+    # the full hit table, see orphan_mtases
     hpath, hraw = find_table(outdir, "hmmer")
     if hraw is not None:
         H.say(STEP, "read {0} profile hits from {1}".format(len(hraw), os.path.basename(hpath)))
@@ -520,6 +473,7 @@ def main():
 
     ################## tidy up ##################
 
+    # over a GB nothing else reads
     if not args.keep_work:
         for path in (proteins, os.path.join(H.WORK, "df_index")):
             if os.path.isdir(path):
