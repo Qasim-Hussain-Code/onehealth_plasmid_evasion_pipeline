@@ -1,0 +1,12 @@
+# the downloaded archives and everything unpacked from them
+data/raw/
+data/work/
+
+# python leftovers
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# the environment, if anyone builds it inside the project folder
+env/
+.venv/

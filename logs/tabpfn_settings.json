@@ -1,0 +1,34 @@
+{
+  "tabpfn_used": true,
+  "tabpfn_device": "cpu",
+  "tabpfn_n_estimators": 1,
+  "tabpfn_max_train_rows": 2000,
+  "tabpfn_splits": [
+    "cluster_disjoint",
+    "random"
+  ],
+  "folds": 5,
+  "seed": 20241231,
+  "row_caps_applied": [
+    "capped a training fold from 3198 to 2000 rows",
+    "capped a training fold from 3198 to 2000 rows",
+    "capped a training fold from 3198 to 2000 rows",
+    "capped a training fold from 3199 to 2000 rows",
+    "capped a training fold from 3199 to 2000 rows",
+    "capped a training fold from 3198 to 2000 rows",
+    "capped a training fold from 3198 to 2000 rows",
+    "capped a training fold from 3198 to 2000 rows",
+    "capped a training fold from 3199 to 2000 rows",
+    "capped a training fold from 3199 to 2000 rows",
+    "capped a training fold from 3198 to 2000 rows",
+    "capped a training fold from 3198 to 2000 rows",
+    "capped a training fold from 3198 to 2000 rows",
+    "capped a training fold from 3199 to 2000 rows",
+    "capped a training fold from 3199 to 2000 rows",
+    "capped a training fold from 3198 to 2000 rows",
+    "capped a training fold from 3198 to 2000 rows",
+    "capped a training fold from 3198 to 2000 rows",
+    "capped a training fold from 3199 to 2000 rows",
+    "capped a training fold from 3199 to 2000 rows"
+  ]
+}

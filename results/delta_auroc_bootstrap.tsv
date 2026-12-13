@@ -1,0 +1,15 @@
+target	comparison	model	split	delta_auroc	ci_low	ci_high	bootstrap_reps
+broad_host	mechanistic_minus_baseline	logistic_l2	cluster_disjoint	0.0014295793484658266	-0.004942336586147597	0.007809591713538897	2000
+broad_host	mechanistic_minus_baseline	gbm_calibrated	cluster_disjoint	0.020356806338647494	0.010491502849578272	0.030701861328498038	2000
+broad_host	mechanistic_minus_baseline	tabpfn	cluster_disjoint	0.012649230630253867	0.0034933847865313617	0.021402094614197884	2000
+broad_host	tabpfn_minus_gbm	baseline	cluster_disjoint	0.008777923324468424	0.0006948308005566479	0.016906066963136353	2000
+broad_host	tabpfn_minus_gbm	baseline	random	0.003122925031774513	-0.0049936721474084875	0.011510879075171123	2000
+broad_host	tabpfn_minus_gbm	mechanistic	cluster_disjoint	0.0010703476160747957	-0.007931937116784096	0.010206328003568979	2000
+broad_host	tabpfn_minus_gbm	mechanistic	random	0.0037475211349899127	-0.004982373983322588	0.012773294788727938	2000
+cross_sector_amr	mechanistic_minus_baseline	logistic_l2	cluster_disjoint	-0.03113751341106226	-0.05623979593089365	-0.006401956235131301	2000
+cross_sector_amr	mechanistic_minus_baseline	gbm_calibrated	cluster_disjoint	-0.01988807440469614	-0.05542914785435295	0.017627936009899037	2000
+cross_sector_amr	mechanistic_minus_baseline	tabpfn	cluster_disjoint	0.007302176704401774	-0.02523943502908081	0.038722493512360165	2000
+cross_sector_amr	tabpfn_minus_gbm	baseline	cluster_disjoint	-0.03982936218583742	-0.07168495113094848	-0.008907032184094275	2000
+cross_sector_amr	tabpfn_minus_gbm	baseline	random	-0.02631332537876277	-0.05771958542938722	0.0036363312734923802	2000
+cross_sector_amr	tabpfn_minus_gbm	mechanistic	cluster_disjoint	-0.012639111076739509	-0.04466218240026714	0.0190348393004887	2000
+cross_sector_amr	tabpfn_minus_gbm	mechanistic	random	0.032294977695285935	0.00026475339603705683	0.06287940723718614	2000

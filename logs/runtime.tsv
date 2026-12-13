@@ -1,0 +1,23 @@
+step	started	wall_seconds	peak_rss_mb	threads	note
+01_download	2026-12-13 09:40:08	333.7	nan	1	15 files
+02_labels	2026-12-13 09:52:00	21.3	nan	4	72556 plasmids, 6841 clusters
+02_labels	2026-12-13 09:54:04	73.8	nan	4	72556 plasmids, 6841 clusters
+03_cohort	2026-12-13 09:55:53	1.1	nan	4	3998 plasmids
+04_sequences	2026-12-13 09:56:26	754.0	nan	4	3998 sequences, 346.6 MB
+05_palindromes	2026-12-13 10:09:34	449.8	nan	4	3998 plasmids, 1500 shuffles
+03_cohort	2026-12-13 10:17:44	2.7	nan	1	50 plasmids
+06_defence	2026-12-13 10:17:57	767.6	nan	4	50 plasmids
+08_figures	2026-12-13 10:42:40	9.4	193.1	1	figures drawn
+06_defence	2026-12-13 11:14:10	3289.0	288.9	12	3998 plasmids
+06_defence	2026-12-13 12:13:20	10.0	365.4	12	3998 plasmids
+07_models	2026-12-13 13:12:20	185.3	277.5	2	3998 rows modelled, families: logistic_l2,gbm_calibrated
+08_figures	2026-12-13 13:29:24	38.4	204.2	1	figures drawn
+08_figures	2026-12-13 13:30:51	16.8	208.5	1	figures drawn
+08_figures	2026-12-13 13:32:09	16.3	208.4	1	figures drawn
+00_environment	2026-12-13 13:47:25	77.3	449.5	4	versions written
+00_environment	2026-12-13 13:48:56	42.1	449.6	1	versions written
+00_environment	2026-12-13 13:49:57	25.6	449.6	1	versions written
+07_models	2026-12-13 13:25:32	1626.9	643.4	2	3998 rows modelled, families: logistic_l2,gbm_calibrated,tabpfn
+08_figures	2026-12-13 13:53:19	10.0	191.3	1	figures drawn
+08_figures	2026-12-13 13:53:56	14.0	195.0	1	figures drawn
+01_download	2026-12-13 14:00:46	62.7	31.5	4	17 files

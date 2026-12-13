@@ -1,0 +1,38 @@
+name: onehealth-plasmid-evasion
+# Exact resolved versions of everything below are written to logs/versions.tsv
+# by scripts/00_env_report.py at run time, so the README numbers can be traced
+# back to the build that produced them.
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - numpy>=1.26
+  - scipy>=1.11
+  - pandas>=2.1
+  - scikit-learn>=1.4
+  - statsmodels>=0.14
+  - matplotlib>=3.8
+  - seaborn>=0.13
+  - shap>=0.44
+  - pytest>=8.0
+  - pip
+  - pip:
+      # pyrodigal and pyhmmer are not on conda-forge for win-64, but both ship
+      # binary wheels on PyPI for win_amd64 / manylinux / macos.
+      - pyrodigal>=3.6
+      - pyhmmer>=0.12
+      # Pulls macsyfinder==2.1.4. DefenseFinder models are installed separately
+      # by scripts/01_download_plsdb.py (pinned release 3.1.0).
+      - mdmparis-defense-finder==3.0.0
+      # The tabular foundation model, run on cpu. It brings torch with it, so
+      # this is the heaviest thing in the environment by a long way. Install
+      # torch from the cpu index first if you do not want the cuda build:
+      #   pip install torch --index-url https://download.pytorch.org/whl/cpu
+      #
+      # Pinned to the 2.x line on purpose. From version 10 onwards tabpfn asks
+      # for a Prior Labs account and an accepted licence before it will run at
+      # all, even on a cpu with no network calls, and it stops with a
+      # registration link instead of fitting. Version 2.2.1 fetches its
+      # weights from huggingface and runs offline. If you have a key, set
+      # TABPFN_TOKEN and you can move the pin up.
+      - tabpfn==2.2.1
