@@ -21,3 +21,7 @@ step	started	wall_seconds	peak_rss_mb	threads	note
 08_figures	2026-12-13 13:53:19	10.0	191.3	1	figures drawn
 08_figures	2026-12-13 13:53:56	14.0	195.0	1	figures drawn
 01_download	2026-12-13 14:00:46	62.7	31.5	4	17 files
+02_labels	2026-12-13 14:14:08	94.4	523.9	4	72556 plasmids, 6841 clusters
+03_cohort	2026-12-13 14:15:52	2.4	196.7	4	3998 plasmids
+04_sequences	2026-12-13 14:16:01	15.0	33.2	4	reused the cohort fasta
+05_palindromes	2026-12-13 14:16:24	683.7	201.3	4	3998 plasmids, 1500 shuffles
