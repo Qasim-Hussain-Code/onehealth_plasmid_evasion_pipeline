@@ -6,8 +6,8 @@ A reproducible benchmark that asks whether the way a plasmid evades host defence
 
 The pipeline:
 - downloads PLSDB, an NCBI taxonomy snapshot and the defense-finder models, checking every file against its published md5
-- counts host range and One Health sectors on all 72,556 records, at the MOB-suite backbone cluster
-- picks one plasmid per near identical group and caps each cluster, giving a cohort of 3,998
+- counts host range and One Health sectors on all 72,556 records, by MOB-suite backbone cluster
+- picks one plasmid per near identical group and caps each cluster, for a cohort of 3,998
 - measures palindrome avoidance with a markov correction, against dinucleotide shuffled controls
 - calls 365,274 genes with pyrodigal, then runs defense-finder with the antidefensefinder models
 - fits l2 logistic regression, calibrated boosted trees and tabpfn on the same rows and folds
@@ -29,9 +29,9 @@ A random split flatters all of this, and it flatters the tabular foundation mode
 | boosted trees | 0.728 | 0.561 | +0.028 and +0.083 | 6 s and 30 s |
 | tabpfn 2.2.1 | 0.730 | 0.548 | +0.031 and +0.129 | 157 s and 124 s |
 
-AUROC on the mechanistic features with whole clusters held out. The foundation model does not hold up better on clusters it has not seen: it matches the boosted trees on broad host range, by +0.001 (-0.008 to +0.010), and is worse on the other target.
+AUROC on the mechanistic features, whole clusters held out. The foundation model does not hold up better on clusters it has not seen: it matches the boosted trees on broad host range, by +0.001 (-0.008 to +0.010), and is worse on the other target.
 
-Two controls say where this can be trusted. The shuffled sequences show the avoidance is not a composition artefact. The length audit says the opposite for the gene counts. There, 19 of 20 feature and target pairs track plasmid length more closely than the label, and the anti defence count correlates with log length at Spearman 0.449 against 0.054 with the label. Treat the small predictive gain as length related until shown otherwise.
+Two controls say where this can be trusted. The shuffled sequences show the avoidance is not a composition artefact. The length audit says the opposite for the gene counts. There, 19 of 20 feature and target pairs track plasmid length more closely than the label, and the anti defence count follows log length at Spearman 0.449 against 0.054 for the label. Treat the small gain as length related until shown otherwise.
 
 ![AUROC of each model under cluster disjoint folds, the gain from the mechanistic features, and what a random split would add](figures/fig4_benchmark_auroc_and_leakage.png)
 
@@ -45,7 +45,7 @@ Every number above is in `results/`, one table per claim. On a cpu tabpfn runs o
 | NCBI taxonomy | the 2024-06-01 snapshot, to tell a human host from an animal or a plant | NCBI taxdump archive |
 | defense-finder models 3.1.0 and CasFinder | 1,887 hmm profiles | github.com/mdmparis/defense-finder-models |
 
-The url, download date, size and a sha-256 of all 17 entries, the two model packages included, are in `data/manifest.tsv`. Host range and the sectors are counted on the backbone cluster, not the near identical group: of the 50,632 near identical groups, 45,071 hold a single plasmid, and a group of one can never be seen in two genera.
+The url, date, size and a sha-256 of all 17 entries are in `data/manifest.tsv`. Host range and the sectors are counted on the backbone cluster, not the near identical group: of the 50,632 near identical groups, 45,071 hold one plasmid, and a group of one can never be seen in two genera.
 
 ## Directory structure
 
@@ -66,7 +66,7 @@ onehealth_plasmid_evasion_pipeline/
 - about 4 GB of free disk, 2.75 GB of it for the downloads
 - internet for the install and the download
 
-HMMER has no windows build, and it is the only part of defense-finder that is not python. On windows the hmmsearch calls are answered by pyhmmer, which carries the same hmmer3 code. `logs/hmmsearch_backend.txt` says which of the two ran.
+HMMER has no windows build, and it is the only part of defense-finder that is not python. The hmmsearch calls are answered by pyhmmer, which carries the same hmmer3 code, inside one process so the protein file is read once rather than once per profile. The models, the cutoffs, the coverage rules and the way systems are assembled are defense-finder's own and are untouched. `--spawn-hmmsearch` runs one hmmsearch program per profile instead, and `logs/hmmsearch_backend.txt` records which ran.
 
 ## Usage
 
